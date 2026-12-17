@@ -1,2 +1,10 @@
-firmware/
+# Local secrets, firmware images/tooling, private recon dumps
 secrets/
+firmware/
+recon/private/
+
+# Local tooling/scratch
+.venv/
+.superpowers/
+__pycache__/
+*.pyc
