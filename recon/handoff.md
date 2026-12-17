@@ -34,7 +34,7 @@ Read this first, then `recon/phase1-summary.md` and the design spec:
 
 ## Current state (completed)
 
-### Phase 1 offline follow-up — `diagd` UDP protocol (RE + one approved probe)
+### Phase 1 offline follow-up — `diagd` UDP protocol (RE + two approved probes)
 
 - Reverse-engineered `diagd` from the unpacked `.00` binary:
   `recon/phase1-diagd-protocol.md`; offline frame/request helpers in
@@ -53,8 +53,18 @@ Read this first, then `recon/phase1-summary.md` and the design spec:
   `scripts/phase1/probe_diagd_unlock.py`,
   `tests/test_phase1_diagd_probe.py`; raw gitignored under
   `recon/private/phase1c/`.
-- `.264` parity/reachability of `diagd` on UDP 1280 remains unconfirmed;
-  possible causes: daemon absent/not running on Play `.264`, different port/
+- **Phase 1d owner-approved TEST probe done (no response):** static `.00`
+  handler for type `0x45` (`TEST`, ELF `0x0f0c`) ignores request body and
+  returns a fixed 32-byte response (type `0x45`, status `TEST`); no
+  password/AT/UNLOCK/NV path. Sent one 5-byte HDLC UDP 1280 frame with
+  one-byte payload `0x45`, no retry; waited 3 s — no response. HTTP remained
+  reachable; TCP `22`/`23`/`5555`/`8023` stayed closed. See
+  `recon/phase1d-diagd-test.md`; script/test
+  `scripts/phase1/probe_diagd_test.py`, `tests/test_phase1_diagd_test.py`;
+  raw gitignored under `recon/private/phase1d/`.
+- `.264` parity/reachability of `diagd` on UDP 1280 remains unconfirmed:
+  two valid HDLC frame types (unlock `0x40` and `TEST` `0x45`) both timed out.
+  Possible causes: daemon absent/not running on Play `.264`, different port/
   revision, LAN UDP filter, or lost reply. Any further packet needs separate
   owner approval.
 
@@ -79,20 +89,6 @@ Read this first, then `recon/phase1-summary.md` and the design spec:
   gitignored `recon/private/phase1e/`. Follow-up read-only `SesTokInfo` GET
   returned HTTP 200 (the script's immediate post-context check had transiently
   recorded false).
-
-### Phase 1d — `diagd` TEST diagnostic probe (no response)
-
-- Static `.00` handler for type `0x45` (`TEST`) at ELF `0x0f0c` ignores request
-  body and returns a fixed 32-byte response (type `0x45`, status `TEST`); no
-  password/AT/UNLOCK/NV path.
-- Owner-approved single HDLC UDP 1280 frame, one-byte payload `0x45` (5 bytes
-  on wire), no retry: **no response within 3 s** (`udp_sent_once=True`,
-  `sent_len=5`, `response_len=0`); HTTP reachable before/after, TCP
-  `22`/`23`/`5555`/`8023` closed before/after. See
-  `recon/phase1d-diagd-test.md`; script/test
-  `scripts/phase1/probe_diagd_test.py`, `tests/test_phase1_diagd_test.py`;
-  raw under gitignored `recon/private/phase1d/`. Together with Phase 1c type
-  `0x40` timeout, protocol parity/reachability on `.264` remains unconfirmed.
 
 ### Phase 0 — safety net / offline recon
 
@@ -164,32 +160,33 @@ ports remain closed.
 
 ## Next steps
 
-Next action requires **fresh owner approval for any additional live packet**:
+No live action is pending. **Recommended next work: Phase 2 custom image
+build** — acquire the leaked signing keypair / `make_pkg_secure_1.3`, build
+`qhuaweiflash`, add a non-empty B310s-22 overlay for `huawei_balong_modfw_kitchen`
+(issue #21 warns empty overlay fail-boots), stage the generic `.00` image as
+rollback, then verify WebUI/multicast flashing.
 
-- `diagd`: Phase 1c type `0x40` unlock and Phase 1d type `0x45` (`TEST`) both
-  got **no UDP response** from `192.168.8.1:1280`; HTTP stayed reachable and
-  debug ports stayed closed. Remaining options: one connected-UDP/ICMP
-  port-1280 reachability check (still sends one packet; needs fresh approval),
-  obtain exact `.264` binary for comparison, or stop pursuing `diagd`.
-- Never use type `0x47` byte 1 == 1 without explicit override — it writes NV
-  item `0x0f`. Never read/compute/commit real datalock code/IMEI unless
-  explicitly approved and kept in gitignored paths.
+Optional Phase 1 follow-ups (all need **fresh owner approval** before any live
+packet/mutating request; listed in likely-value order):
 
-Other options (require explicit owner approval for mutating probes):
+1. **One properly-authenticated traceroute canary** with the fixed
+   token-rotation script: Phase 1e offline analysis found the `.00` handler
+   enforces the strict target allowlist (length <=63, `a-zA-Z0-9./-:`, maxhops
+   1..100, timeout 2..10) before `%s -n '%s' -m %d -w %d`. Live benign
+   `127.0.0.1` POST was accepted (HTTP 200 `<response>OK</response>`, result
+   detail `traceroute: can't find interface`); the single canary `127.0.0.1;id`
+   got `125003` (`ERROR_WRONG_SESSION_TOKEN`, stale token from unfixed raw-POST
+   helper, not validation) and was not retried. Script now rotates token
+   response headers; fresh approval would be needed for one
+   properly-authenticated canary, or treat the lead as low-value.
+2. **`diagd` port-1280 reachability check** (connected-UDP/ICMP) — sends one
+   packet and needs fresh approval; Phase 1c/1d both got no UDP response.
+3. **Obtain the exact `.264` image/binaries** for offline comparison (no live
+   packet needed).
 
-- **Optional second traceroute injection canary** with the fixed token-rotation
-  script: Phase 1e offline analysis found the `.00` handler enforces the strict
-  target allowlist (length <=63, `a-zA-Z0-9./-:`, maxhops 1..100, timeout
-  2..10) before `%s -n '%s' -m %d -w %d`. Live benign `127.0.0.1` POST was
-  accepted (HTTP 200 `<response>OK</response>`, result detail
-  `traceroute: can't find interface`); the single canary `127.0.0.1;id` got
-  `125003` (`ERROR_WRONG_SESSION_TOKEN`, stale token from unfixed helper, not
-  validation) and was not retried. Script now rotates token headers; fresh
-  approval would be needed for one properly-authenticated canary, or treat the
-  lead as low-value.
-- **Phase 2 custom image build**: acquire leaked signing keypair /
-  `make_pkg_secure_1.3`, build `qhuaweiflash`, add B310s-22 overlay (non-empty),
-  stage generic `.00` source as rollback, then verify WebUI/multicast flashing.
+**Hard reminder:** Never use `diagd` type `0x47` byte 1 == 1 without explicit
+override — it writes NV item `0x0f`. Never read/compute/commit real datalock
+code/IMEI unless explicitly approved and kept in gitignored paths.
 
 ## Hard rules for the next session
 
