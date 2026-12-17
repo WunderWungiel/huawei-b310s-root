@@ -11,8 +11,11 @@ read-only methods.** One confirmed authentication/information-disclosure
 issue (CVE-2018-7921 family) remains live on `.264`. Phase 1b step 1
 (owner-approved token-only POST to `api/device/mode`) is complete and
 **failed** (`100003`, no state change; see `recon/phase1b-token-post.md`).
-Two static code paths still need a controlled mutating test or protocol
-reverse-engineering before they can be ruled in or out.
+Phase 1b step 2 (owner-approved `POST /CGI` `switchMode`) is also complete
+and **failed** (HTTP 404, no state change; see
+`recon/phase1b-cgi-switchmode.md`). Remaining static leads need offline
+protocol reverse-engineering and/or a separately approved diagnosis test
+before they can be ruled in or out.
 
 ## Completed
 
@@ -67,17 +70,22 @@ authenticated snapshots before/after showed no changed fields. See
 `recon/phase1b-token-post.md`. Raw output is gitignored under
 `recon/private/phase1b/`.
 
+### Phase 1b step 2 — done (failed)
+
+Owner-approved `POST /CGI` with the documented `sw_debug_mode.xml`
+(`<function>switchMode</function>`, `<switchType>1</switchType>`) was executed
+with `scripts/phase1/probe_cgi_switchmode.py`. Result: HTTP **404** with empty
+body; device stayed reachable, no reboot/boot-time change, ports
+`22`/`23`/`5555`/`8023` remained closed, and authenticated snapshots showed no
+changed fields. No further mutating request was sent. See
+`recon/phase1b-cgi-switchmode.md`; raw output is gitignored under
+`recon/private/phase1b/`.
+
 ### Remaining probes requiring separate owner approval
 
-1. **`POST /CGI` with `sw_debug_mode.xml`** (`<function>switchMode</function>`,
-   `<switchType>1</switchType>`) because the templates remain in `.00`
-   webserver; check if it reboots/changes mode or opens debug/telnet. Stop on
-   loss of LAN, power-cycle if needed, re-check status/config. This is
-   riskier (community says it may no longer work on 21.333+).
-2. **Only if 1 fails**: deeper `diagd` protocol RE offline (no device writes)
-   and/or a controlled benign `api/diagnosis/traceroute` test (`127.0.0.1`
-   with allowlisted input, then a single injection canary) after separate
-   approval.
+1. Deeper `diagd` protocol RE offline (no device writes) and/or a controlled
+   benign `api/diagnosis/traceroute` test (`127.0.0.1` with allowlisted input,
+   then a single injection canary) after separate approval.
 
 If the owner prefers not to mutate stock state: skip to **Phase 2 (custom
 image build)** instead — needs the leaked signing keypair, `qhuaweiflash`, a

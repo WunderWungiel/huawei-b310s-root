@@ -2,8 +2,9 @@
 
 - **Date:** 2026-12-17
 - **Status:** approved; Phase 0 complete 2026-12-17 (see
-  `recon/phase0-summary.md`); Phase 1 read-only work complete 2026-12-17 (see
-  `recon/phase1-summary.md`, awaiting mutating-test approval)
+  `recon/phase0-summary.md`); Phase 1 read-only work complete 2026-12-17; Phase
+  1b approved probes (token-only `device/mode` POST, `/CGI` `switchMode`) both
+  failed 2026-12-17 (see `recon/phase1-summary.md`)
 - **Owner:** wunderwungiel (personal device, personal use)
 
 ## Intent
@@ -95,8 +96,11 @@ Balong modding community, **[TODO]** to verify in Phase 0/1 before relying on it
   routes, no read-only command/root vector. `api/security/acls`/`device/mode`
   unsupported. Static-only leads: `diagd` telnetd:8023 unlock path, `/CGI`
   `switchMode` debug XML, `device` diagnosis shell command construction (ping
-  allowlist). Mutating POST tests require owner approval (see
-  `recon/phase1-summary.md`).
+  allowlist). Phase 1b owner-approved mutating probes both failed with no state
+  change: token-only POST `api/device/mode` returned `100003`, and `POST /CGI`
+  `switchMode` returned HTTP 404 (see `recon/phase1b-*.md`). Remaining leads:
+  offline `diagd` RE and/or separately approved diagnosis test, or Phase 2
+  custom image build.
 
 ## Approaches
 
