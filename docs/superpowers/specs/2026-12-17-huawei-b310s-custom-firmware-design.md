@@ -1,7 +1,8 @@
 # Huawei B310s-22 (Play) — Custom Rooted Firmware Design
 
 - **Date:** 2026-12-17
-- **Status:** draft, pending builder check + owner approval
+- **Status:** approved; Phase 0 complete 2026-12-17 (see
+  `recon/phase0-summary.md`)
 - **Owner:** wunderwungiel (personal device, personal use)
 
 ## Intent
@@ -80,6 +81,13 @@ Balong modding community, **[TODO]** to verify in Phase 0/1 before relying on it
   wild [TODO] source our exact base image).
 - **User decisions:** prefer no case opening; SIM/LTE nice-to-have, device
   expendable; exploits welcome.
+- **Phase 0 results [live] (2026-12-17):** WebUI local-update page exists and
+  `localupdate_enabled=1`; hidden `configuration.html` backup works via
+  `api/device/control` Control=3 + `/nvram.bak`. Generic EU B310s-22
+  `21.333.01.00.00` image acquired and unpacked offline; its public-key hash
+  matches leaked key id `778a8d17…`. Exact installed `21.333.01.00.264`
+  image and leaked private key still [TODO]. Webserver binary located at
+  `app/bin/webserver` (details in `recon/phase0-*.md`).
 
 ## Approaches
 
