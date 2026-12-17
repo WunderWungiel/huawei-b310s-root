@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Phase 1d owner-approved `diagd` TEST diagnostic probe.
+
+Sends exactly ONE HDLC-framed UDP datagram to port 1280 containing request
+type 0x45 (TEST). The `.00` handler ignores the payload and returns a
+32-byte response with type 0x45 and status "TEST"; there is no password,
+AT, UNLOCK, or NV write path. Records response, checks common debug ports
+by connect-only before/after, and keeps raw bytes under gitignored
+recon/private/phase1d/.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlparse
+
+import diagd_protocol
+from probe_diagd_unlock import (
+    CHECK_PORTS,
+    RECV_TIMEOUT,
+    TARGET_UDP_PORT,
+    decode_response,
+    http_reachable,
+    load_env,
+    port_states,
+    preflight_ok,
+    send_single_udp,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT_DIR = ROOT / "recon" / "private" / "phase1d"
+RAW_DIR = OUT_DIR / "raw"
+
+REQUEST_TYPE = diagd_protocol.TEST_REQUEST_TYPE
+
+
+def build_probe_frame() -> bytes:
+    return diagd_protocol.encode_frame(diagd_protocol.build_test_request())
+
+
+def main() -> int:
+    env = load_env()
+    base = env["ROUTER_URL"].rstrip("/")
+    host = urlparse(base).hostname or ""
+    if not host:
+        raise SystemExit("ROUTER_URL has no hostname")
+
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
+
+    frame = build_probe_frame()
+    pre_http = http_reachable(host)
+    pre_ports = port_states(host)
+    if not preflight_ok(pre_ports, pre_http):
+        print(
+            "aborted before send: preflight failed "
+            f"http={pre_http} ports={json.dumps(pre_ports, sort_keys=True)}"
+        )
+        return 2
+
+    (RAW_DIR / "diagd-test-request.bin").write_bytes(frame)
+    udp = send_single_udp(host, TARGET_UDP_PORT, frame)
+    raw_response = udp.pop("response", b"")
+    if raw_response:
+        (RAW_DIR / "diagd-test-response.bin").write_bytes(raw_response)
+    parsed = decode_response(raw_response)
+
+    time.sleep(1.0)
+    post_ports = port_states(host)
+    post_http = http_reachable(host)
+
+    result: dict[str, Any] = {
+        "date": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "target_udp_port": TARGET_UDP_PORT,
+        "request_type": f"0x{REQUEST_TYPE:02x}",
+        "request_kind": "TEST-no-password-no-AT-no-NV",
+        "request_frame_len": len(frame),
+        "udp": udp,
+        "response_len": len(raw_response),
+        "response_parsed": parsed,
+        "http_reachable": {"before": pre_http, "after": post_http},
+        "ports": {"before": pre_ports, "after": post_ports},
+    }
+    out_file = OUT_DIR / "diagd-test.json"
+    out_file.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+    out_file.chmod(0o600)
+
+    print(
+        "udp_sent_once=%s sent_len=%s source=%s error=%s response_len=%s"
+        % (
+            udp["sent_once"],
+            udp["sent_len"],
+            udp["source"] or "-",
+            udp["error"] or "-",
+            len(raw_response),
+        )
+    )
+    if parsed.get("decoded"):
+        print(
+            "decoded type=%s status=%s payload_len=%s"
+            % (parsed["request_type"], parsed["status"], parsed["payload_len"])
+        )
+    else:
+        print("decoded=false error=%s" % parsed.get("error", "unknown"))
+    print("ports_before=%s" % json.dumps(pre_ports, sort_keys=True))
+    print("ports_after=%s" % json.dumps(post_ports, sort_keys=True))
+    print("http_reachable before=%s after=%s" % (pre_http, post_http))
+    print(f"written: {out_file}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -208,7 +208,9 @@ success from `0x1488` before calling `0x1440`.
 Update 2026-12-17: the first minimal test below was subsequently approved and
 executed once; it timed out with no UDP response (HTTP reachable, TCP
 22/23/5555/8023 closed before/after). See `recon/phase1c-diagd-probe.md`.
-No further live packet was sent.
+A separately approved follow-up sent one type `0x45` (`TEST`) HDLC frame and
+also got no UDP response; see `recon/phase1d-diagd-test.md`. No further live
+packet was sent after those probes.
 
 1. **Protocol confirmation only (minimal mutation):** one UDP datagram to
    `192.168.8.1:1280` containing one valid HDLC frame of type `0x40`, with an

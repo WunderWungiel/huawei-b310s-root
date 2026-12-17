@@ -17,6 +17,7 @@ from typing import Tuple
 DIAGD_UDP_PORT = 1280
 TELNETD_PORT = 8023
 
+TEST_REQUEST_TYPE = 0x45
 UNLOCK_REQUEST_TYPES = (0x40, 0x47)
 UNLOCK_PASSWORD_OFFSET = 0x0B
 UNLOCK_PASSWORD_LEN = 8
@@ -101,6 +102,11 @@ def decode_frame(frame: bytes) -> bytes:
     if fcs_update(PPP_FCS_INIT, body) != PPP_FCS_GOOD:
         raise ValueError("bad PPP FCS-16 residue")
     return body[:-2]
+
+
+def build_test_request() -> bytes:
+    """Build the minimal diagnostic payload for the `0x45` TEST handler."""
+    return bytes((TEST_REQUEST_TYPE,))
 
 
 def build_unlock_request(

@@ -17,7 +17,17 @@ UDP unlock protocol from the generic `.00` binary is complete
 (`recon/phase1-diagd-protocol.md`). The first owner-approved live `diagd`
 probe (one type `0x40` HDLC UDP datagram with an invalid placeholder password)
 got **no response within 3 s**; ports `22`/`23`/`5555`/`8023` stayed closed and
-the device stayed reachable (`recon/phase1c-diagd-probe.md`). Further live
+the device stayed reachable (`recon/phase1c-diagd-probe.md`). A follow-up
+owner-approved single type `0x45` (`TEST`, no password/AT/NV path) UDP probe
+also got **no response within 3 s** with the same reachable/closed-port state
+(`recon/phase1d-diagd-test.md`). Offline `.00` `device` decompilation confirmed
+the `traceroute` handler shares the strict server-side target allowlist
+(`recon/phase1e-traceroute.md`). The owner-approved controlled live
+`api/diagnosis/traceroute` probe accepted benign `127.0.0.1` (HTTP 200
+`<response>OK</response>`; result detail `traceroute: can't find interface`),
+while the single injection canary `127.0.0.1;id` was rejected with error
+`125003` (wrong session token due stale raw-POST token, not validation) and was
+not retried; the script is fixed for future token rotation. Further live
 probes or Phase 2 need separate owner approval.
 
 ## Completed
@@ -51,6 +61,25 @@ probes or Phase 2 need separate owner approval.
    (no decoded `Fail`/`Wait`), HTTP reachable before/after, TCP
    `22`/`23`/`5555`/`8023` closed before/after, no NV write path sent. Raw
    bytes/JSON gitignored under `recon/private/phase1c/`.
+6. **Phase 1d `diagd` TEST probe** (`recon/phase1d-diagd-test.md`,
+   `scripts/phase1/probe_diagd_test.py`,
+   `tests/test_phase1_diagd_test.py`): owner-approved single HDLC UDP 1280
+   frame, type `0x45` (`TEST`, one-byte payload, 5 bytes on wire, no
+   password/AT/UNLOCK/NV path); no response within 3 s, HTTP reachable
+   before/after, TCP `22`/`23`/`5555`/`8023` closed before/after. Raw
+   bytes/JSON gitignored under `recon/private/phase1d/`.
+7. **Phase 1e controlled traceroute test** (`recon/phase1e-traceroute.md`,
+   `scripts/phase1/probe_traceroute.py`,
+   `tests/test_phase1_traceroute_probe.py`): manual decompilation of `.00`
+   `device` traceroute handler confirmed shared strict target allowlist
+   (length <=63, chars `a-zA-Z0-9./-:`, maxhops 1..100, timeout 2..10) before
+   `%s -n '%s' -m %d -w %d`. Live authenticated `POST
+   api/diagnosis/traceroute`: benign `127.0.0.1` accepted (HTTP 200 XML 65
+   bytes `<response>OK</response>`, result detail `traceroute: can't find
+   interface`); only canary `127.0.0.1;id` sent afterward got error `125003`
+   (wrong session token, stale raw-POST token, not validation), not retried;
+   script fixed to rotate response token headers. Follow-up read-only GET
+   returned HTTP 200. Raw responses gitignored under `recon/private/phase1e/`.
 
 ## Key findings
 
@@ -79,8 +108,11 @@ probes or Phase 2 need separate owner approval.
 - **Static leads not yet tested live**:
   - `/CGI` `switchMode` debug XML present in `.00` webserver; WebUI page 404s
     on `.264`; community says debug-mode route stopped working after ~21.316.
-  - `device` ping/traceroute constructs shell commands from XML fields; ping
-    has a strict target allowlist, traceroute validation not fully confirmed.
+  - `device` ping/traceroute constructs shell commands from XML fields; both
+    ping and traceroute (confirmed via Phase 1e `.00` decompilation) enforce a
+    strict target allowlist. Live `.264` benign `127.0.0.1` traceroute was
+    accepted/executed; one injection canary got CSRF error `125003` (not
+    retried), so live allowlist parity remains unproven.
 - **Known caveats**: static analysis used generic `.00` binaries, not exact
   `.264`; exact `.264` image and leaked signing keypair are still unavailable.
 
@@ -117,11 +149,14 @@ gitignored under `recon/private/phase1c/`.
 
 ### Remaining probes requiring separate owner approval
 
-1. Follow-up `diagd` diagnostics, if desired: a single type `0x45` (`TEST`,
-   no AT/NV path) HDLC UDP frame to see whether any valid frame reaches a
-   handler, or a connected-UDP/ICMP reachability check on port 1280; otherwise
-   obtain the exact `.264` binary for comparison or stop pursuing `diagd`.
-2. Controlled benign `api/diagnosis/traceroute` test after separate approval.
+1. `diagd` follow-up: Phase 1c type `0x40` unlock and Phase 1d type `0x45`
+   (`TEST`) both got no UDP response from port 1280. Remaining options are a
+   connected-UDP/ICMP port-1280 reachability check (still sends one packet), or
+   obtaining the exact `.264` binary for comparison; otherwise stop pursuing
+   `diagd`.
+2. Optional one more traceroute injection canary with the fixed token-rotation
+   script (fresh approval required because the first canary was rejected at the
+   CSRF token layer). Otherwise treat the traceroute lead as low-value.
 
 If the owner prefers not to mutate stock state: skip to **Phase 2 (custom
 image build)** instead — needs the leaked signing keypair, `qhuaweiflash`, a
@@ -131,8 +166,9 @@ staging the generic `.00` image as rollback.
 ## Verification
 
 - Phase 1 scripts and tests committed; raw data and firmware remain gitignored.
-- Offline `diagd` protocol framing/request tests and probe safety tests
-  added; full suite passes (**36 tests**).
+- Offline `diagd` protocol framing/request tests, Phase 1c/1d probe safety
+  tests, and Phase 1e traceroute safety/token-rotation tests added; full suite
+  passes (**51 tests**).
 - Phase 1 notes contain no secrets/IMEI/serial/MAC/token values; a test scans
   tracked files against local `secrets/device-secrets.md` identifiers. (A
   pre-existing Phase 0 script/plan leak was also removed in this branch; old

@@ -63,6 +63,12 @@ class FrameTests(unittest.TestCase):
             dp.decode_frame(bad)
 
 
+class TestPayloadTests(unittest.TestCase):
+    def test_test_request_is_single_0x45_byte(self):
+        self.assertEqual(dp.TEST_REQUEST_TYPE, 0x45)
+        self.assertEqual(dp.build_test_request(), b"\x45")
+
+
 class UnlockPayloadTests(unittest.TestCase):
     def test_unlock_request_layout(self):
         payload = dp.build_unlock_request(0x40, 0, "ABCDEFGH")

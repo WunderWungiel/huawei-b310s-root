@@ -121,13 +121,15 @@ strings:
 - Validates packet size (1..9000), timeout (1..9), fragment length (<=1).
 - Writes results to `/var/pingres.txt` via `osa_system`.
 
-The `traceroute` command strings and handler exist in the same binary and use
-a similar `%s -n '%s' -m %d -w %d` format; traceroute validation/allowlist
-sharing was not fully confirmed from the `.00` binary. Because the shell
-command embeds the target inside single quotes, any bypass of the allowlist
-(or a different validation path in `.264`) would be a command-injection
-candidate. Do not send diagnosis requests until the traceroute handler and
-live `.264` validation are checked.
+Update 2026-12-17: manual decompilation of the `traceroute` handler (route
+table pointer `0x1d82d` -> ELF `0x1d82c`) confirmed it enforces the same
+strict server-side target allowlist (`a-zA-Z0-9./-:`, length `<=0x3f`,
+`osa_str_check_postbodyEX`) after parsing `target`, `maxhops` (1..100), and
+`timeout` (2..10), before building `%s -n '%s' -m %d -w %d` and spawning a
+worker thread. The target is embedded inside single quotes; no allowlist
+bypass was found offline. See `recon/phase1e-traceroute.md` for offline details
+and the controlled live probe result (benign `127.0.0.1` accepted; single
+canary rejected at CSRF token layer, not retried).
 
 ## `diagd` binary: hidden telnet launch (manual static lead)
 
@@ -176,9 +178,11 @@ binaries).
 ## Conclusions / Phase 1 static leads
 
 1. **`device` diagnosis ping/traceroute** — user-controlled host passed into
-   shell commands; ping validation has a strict allowlist, traceroute path
-   needs confirmation; live `.264` may differ. Candidate for controlled test
-   only after owner approval.
+   shell commands; ping and traceroute both enforce a strict allowlist in
+   `.00` (traceroute confirmed 2026-12-17 in `recon/phase1e-traceroute.md`).
+   Live benign loopback traceroute was accepted; injection canary was rejected
+   at the CSRF layer and not retried, so live `.264` validation parity remains
+   unproven; low-value lead unless a refreshed-token canary is approved.
 2. **`diagd` diagnostic unlock / telnetd port 8023** — static root path if the
    UDP unlock protocol/password can be reproduced; requires reverse-engineering
    and live reachability check.

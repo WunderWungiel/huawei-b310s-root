@@ -5,9 +5,14 @@
   `recon/phase0-summary.md`); Phase 1 read-only work complete 2026-12-17; Phase
   1b approved probes (token-only `device/mode` POST, `/CGI` `switchMode`) both
   failed 2026-12-17; `diagd` UDP protocol reverse-engineered offline 2026-12-17
-  and one approved invalid-password UDP probe got no response 2026-12-17
-  (see `recon/phase1-summary.md`, `recon/phase1-diagd-protocol.md`,
-  `recon/phase1c-diagd-probe.md`)
+  and one approved invalid-password UDP probe got no response 2026-12-17; a
+  second approved type `0x45` (`TEST`) UDP probe also got no response 2026-12-17;
+  controlled `api/diagnosis/traceroute` test accepted benign `127.0.0.1` (HTTP
+  200 `<response>OK</response>`) while its single injection canary was rejected
+  at the CSRF token layer (`125003`, not retried) 2026-12-17 (see
+  `recon/phase1-summary.md`, `recon/phase1-diagd-protocol.md`,
+  `recon/phase1c-diagd-probe.md`, `recon/phase1d-diagd-test.md`,
+  `recon/phase1e-traceroute.md`)
 - **Owner:** wunderwungiel (personal device, personal use)
 
 ## Intent
@@ -107,9 +112,19 @@ Balong modding community, **[TODO]** to verify in Phase 0/1 before relying on it
   port 8023 (`-l sh`); type `0x47` byte 1 == 1 writes NV item `0x0f` (NVRAM)
   (`recon/phase1-diagd-protocol.md`). One owner-approved type `0x40`
   invalid-password UDP probe got **no response in 3 s**; HTTP stayed
-  reachable and ports stayed closed (`recon/phase1c-diagd-probe.md`).
-  Remaining leads: separately approved follow-up `diagd` diagnostic and/or
-  diagnosis test, or Phase 2 custom image build.
+  reachable and ports stayed closed (`recon/phase1c-diagd-probe.md`). A
+  follow-up owner-approved type `0x45` (`TEST`) UDP probe also got **no
+  response in 3 s** with the same reachable/closed-port state
+  (`recon/phase1d-diagd-test.md`). Offline `.00` decompilation confirmed the
+  `traceroute` handler shares the strict server-side target allowlist; the
+  owner-approved live `api/diagnosis/traceroute` test accepted benign
+  `127.0.0.1` (HTTP 200 `<response>OK</response>`, result detail
+  `traceroute: can't find interface`) while the single injection canary was
+  rejected with `125003` (wrong session token due stale raw-POST token, not
+  validation) and was not retried; script fixed to rotate token headers
+  (`recon/phase1e-traceroute.md`). Remaining: optional fresh-approval
+  connected-UDP port-1280 check or refreshed-token canary, or Phase 2 custom
+  image build.
 
 ## Approaches
 
