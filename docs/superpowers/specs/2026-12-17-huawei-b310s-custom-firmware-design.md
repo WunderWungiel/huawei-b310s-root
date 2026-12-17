@@ -5,7 +5,9 @@
   `recon/phase0-summary.md`); Phase 1 read-only work complete 2026-12-17; Phase
   1b approved probes (token-only `device/mode` POST, `/CGI` `switchMode`) both
   failed 2026-12-17; `diagd` UDP protocol reverse-engineered offline 2026-12-17
-  (see `recon/phase1-summary.md`, `recon/phase1-diagd-protocol.md`)
+  and one approved invalid-password UDP probe got no response 2026-12-17
+  (see `recon/phase1-summary.md`, `recon/phase1-diagd-protocol.md`,
+  `recon/phase1c-diagd-probe.md`)
 - **Owner:** wunderwungiel (personal device, personal use)
 
 ## Intent
@@ -103,9 +105,11 @@ Balong modding community, **[TODO]** to verify in Phase 0/1 before relying on it
   protocol RE (`.00`): UDP 1280 HDLC/PPP frames, unlock types `0x40`/`0x47`
   with 8-char `AT^DATALOCK` password, success starting `telnetd` on LAN IP
   port 8023 (`-l sh`); type `0x47` byte 1 == 1 writes NV item `0x0f` (NVRAM)
-  (`recon/phase1-diagd-protocol.md`). Remaining leads: separately approved
-  `diagd` live protocol probe and/or diagnosis test, or Phase 2 custom image
-  build.
+  (`recon/phase1-diagd-protocol.md`). One owner-approved type `0x40`
+  invalid-password UDP probe got **no response in 3 s**; HTTP stayed
+  reachable and ports stayed closed (`recon/phase1c-diagd-probe.md`).
+  Remaining leads: separately approved follow-up `diagd` diagnostic and/or
+  diagnosis test, or Phase 2 custom image build.
 
 ## Approaches
 

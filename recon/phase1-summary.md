@@ -1,8 +1,7 @@
 # Phase 1 summary — soft root attempt (read-only phase)
 
-Date: 2026-12-17. Device left untouched by this phase: only read-only GETs
-(plus the normal login POST) were sent. No config writes, no upload, no
-reboot, no NVRAM changes.
+Date: 2026-12-17. Used for read-only GETs plus the owner-approved Phase 1b/1c
+probes. No config writes, upload, reboot, or NVRAM changes were made.
 
 ## Status
 
@@ -14,9 +13,12 @@ issue (CVE-2018-7921 family) remains live on `.264`. Phase 1b step 1
 Phase 1b step 2 (owner-approved `POST /CGI` `switchMode`) is also complete
 and **failed** (HTTP 404, no state change; see
 `recon/phase1b-cgi-switchmode.md`). Offline reverse-engineering of the `diagd`
-UDP unlock protocol from the generic `.00` binary is now complete (no device
-interaction; `recon/phase1-diagd-protocol.md`); a controlled live test or
-Phase 2 needs separate owner approval.
+UDP unlock protocol from the generic `.00` binary is complete
+(`recon/phase1-diagd-protocol.md`). The first owner-approved live `diagd`
+probe (one type `0x40` HDLC UDP datagram with an invalid placeholder password)
+got **no response within 3 s**; ports `22`/`23`/`5555`/`8023` stayed closed and
+the device stayed reachable (`recon/phase1c-diagd-probe.md`). Further live
+probes or Phase 2 need separate owner approval.
 
 ## Completed
 
@@ -42,6 +44,13 @@ Phase 2 needs separate owner approval.
    launch on success. Type `0x47` byte 1 == 1 additionally writes NV item
    `0x0f` (persistent NVRAM write) — flagged as conflict with project NVRAM
    rule.
+5. **Phase 1c one-packet `diagd` probe** (`recon/phase1c-diagd-probe.md`,
+   `scripts/phase1/probe_diagd_unlock.py`,
+   `tests/test_phase1_diagd_probe.py`): owner-approved single HDLC UDP 1280
+   frame, type `0x40`, invalid placeholder password; no response within 3 s
+   (no decoded `Fail`/`Wait`), HTTP reachable before/after, TCP
+   `22`/`23`/`5555`/`8023` closed before/after, no NV write path sent. Raw
+   bytes/JSON gitignored under `recon/private/phase1c/`.
 
 ## Key findings
 
@@ -58,12 +67,16 @@ Phase 2 needs separate owner approval.
 - `api/security/acls` is unsupported via the plain GET route (`100002`) and
   `device/mode` remains `100002 No support` (Phase 0), matching community
   reports for 21.333+.
-- **Static leads not yet tested live**:
-  - `diagd` UDP unlock protocol now reconstructed offline from `.00`
+- **Live probe result**:
+  - `diagd` UDP 1280 unlock protocol reconstructed offline from `.00`
     (`recon/phase1-diagd-protocol.md`): HDLC-framed UDP 1280 unlock types
-    `0x40`/`0x47` with 8-char datalock password; success starts
-    `telnetd -b <lan-ip> -p 8023 -l sh &`. Reachability/`.264` parity
-    unverified; type `0x47` byte 1 == 1 writes NV item `0x0f` (NVRAM).
+    `0x40`/`0x47` with 8-char datalock password; success would start
+    `telnetd -b <lan-ip> -p 8023 -l sh &`; type `0x47` byte 1 == 1 would write
+    NV item `0x0f` (avoided in probe). A single approved type `0x40` frame
+    with invalid placeholder password got **no UDP response** in 3 s; ports
+    stayed closed (`recon/phase1c-diagd-probe.md`). Reachability / `.264`
+    parity remains unconfirmed.
+- **Static leads not yet tested live**:
   - `/CGI` `switchMode` debug XML present in `.00` webserver; WebUI page 404s
     on `.264`; community says debug-mode route stopped working after ~21.316.
   - `device` ping/traceroute constructs shell commands from XML fields; ping
@@ -93,15 +106,22 @@ changed fields. No further mutating request was sent. See
 `recon/phase1b-cgi-switchmode.md`; raw output is gitignored under
 `recon/private/phase1b/`.
 
+### Phase 1c — done (no response)
+
+Owner-approved minimal `diagd` probe: one HDLC-framed UDP datagram to
+`192.168.8.1:1280`, type `0x40`, deliberately invalid 8-char placeholder
+password (`ZZZZZZZZ`), no retry. Result: **timeout (no UDP response)**;
+HTTP reachable before/after; TCP `22`/`23`/`5555`/`8023` closed before/after;
+no NV write path involved. See `recon/phase1c-diagd-probe.md`; raw output is
+gitignored under `recon/private/phase1c/`.
+
 ### Remaining probes requiring separate owner approval
 
-1. Controlled `diagd` live probe (details/proposal in
-   `recon/phase1-diagd-protocol.md`): first a single type `0x40` HDLC UDP
-   packet with a deliberately invalid 8-char password to confirm UDP 1280
-   reachability and `Fail` response; then, only with owner-approved real
-   datalock code, type `0x40` for root telnetd on 8023. Avoid type `0x47`
-   byte 1 == 1 (NV item `0x0f` write). And/or a controlled benign
-   `api/diagnosis/traceroute` test after separate approval.
+1. Follow-up `diagd` diagnostics, if desired: a single type `0x45` (`TEST`,
+   no AT/NV path) HDLC UDP frame to see whether any valid frame reaches a
+   handler, or a connected-UDP/ICMP reachability check on port 1280; otherwise
+   obtain the exact `.264` binary for comparison or stop pursuing `diagd`.
+2. Controlled benign `api/diagnosis/traceroute` test after separate approval.
 
 If the owner prefers not to mutate stock state: skip to **Phase 2 (custom
 image build)** instead — needs the leaked signing keypair, `qhuaweiflash`, a
@@ -111,8 +131,8 @@ staging the generic `.00` image as rollback.
 ## Verification
 
 - Phase 1 scripts and tests committed; raw data and firmware remain gitignored.
-- Offline `diagd` protocol framing/request tests added; full suite passes
-  (**30 tests**).
+- Offline `diagd` protocol framing/request tests and probe safety tests
+  added; full suite passes (**36 tests**).
 - Phase 1 notes contain no secrets/IMEI/serial/MAC/token values; a test scans
   tracked files against local `secrets/device-secrets.md` identifiers. (A
   pre-existing Phase 0 script/plan leak was also removed in this branch; old

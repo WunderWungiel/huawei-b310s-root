@@ -205,6 +205,11 @@ success from `0x1488` before calling `0x1440`.
 
 ## Proposed approval-gated live tests (not executed)
 
+Update 2026-12-17: the first minimal test below was subsequently approved and
+executed once; it timed out with no UDP response (HTTP reachable, TCP
+22/23/5555/8023 closed before/after). See `recon/phase1c-diagd-probe.md`.
+No further live packet was sent.
+
 1. **Protocol confirmation only (minimal mutation):** one UDP datagram to
    `192.168.8.1:1280` containing one valid HDLC frame of type `0x40`, with an
    eight-character intentionally invalid/placeholder password (no real

@@ -1,6 +1,6 @@
 # Handoff — Huawei B310s-22 custom root project
 
-Date: 2026-12-17. Branch: `main` (clean at commit `e433b02`).
+Date: 2026-12-17. Branch: `main` (see `git log` for latest commit).
 Read this first, then `recon/phase1-summary.md` and the design spec:
 `docs/superpowers/specs/2026-12-17-huawei-b310s-custom-firmware-design.md`.
 
@@ -23,7 +23,7 @@ Read this first, then `recon/phase1-summary.md` and the design spec:
 - Repo: `/home/wunderwungiel/Projects/huawei`
 - Python: use `.venv/bin/python`
 - Test command: `.venv/bin/python -m unittest discover -s tests -v`
-  (currently **30 tests pass**; includes a tracked-file device-identifier scan)
+  (currently **36 tests pass**; includes a tracked-file device-identifier scan)
 - Device: `http://192.168.8.1`, FW `21.333.01.00.264`,
   WebUI `17.100.09.00.03`, reachable.
 - Local secrets/config (gitignored, do not echo into transcripts or commit):
@@ -34,20 +34,29 @@ Read this first, then `recon/phase1-summary.md` and the design spec:
 
 ## Current state (completed)
 
-### Phase 1 offline follow-up — `diagd` UDP protocol (completed, no live packet)
+### Phase 1 offline follow-up — `diagd` UDP protocol (RE + one approved probe)
 
 - Reverse-engineered `diagd` from the unpacked `.00` binary:
   `recon/phase1-diagd-protocol.md`; offline frame/request helpers in
   `scripts/phase1/diagd_protocol.py`, tests in
-  `tests/test_phase1_diagd_protocol.py` (**30 tests pass**).
+  `tests/test_phase1_diagd_protocol.py`.
 - Key points: UDP `0.0.0.0:1280`, HDLC/PPP FCS-16 framing, 9-command table,
   unlock types `0x40`/`0x47` with 8-char `AT^DATALOCK` password (at offset
   `0x0b`), success launches `busybox telnetd -b <lan-ip> -p 8023 -l sh &`.
   Type `0x47` with byte 1 == 1 writes **NV item `0x0f`** (persistent NVRAM,
   conflicts with no-NVRAM-write rule); type `0x40` avoids `NV_Write`.
-- No live packet sent; `.264` parity and UDP 1280 reachability still
-  unverified; live probe needs explicit owner approval and (for real unlock)
-  the unit's 8-char datalock code, kept out of git.
+- **Phase 1c owner-approved probe done (no response):** sent one 25-byte
+  HDLC UDP datagram to `192.168.8.1:1280`, type `0x40`, subcmd 0, invalid
+  placeholder password `ZZZZZZZZ`, no retry, no NV path; waited 3 s — no UDP
+  response. HTTP remained reachable; TCP `22`/`23`/`5555`/`8023` stayed
+  closed. See `recon/phase1c-diagd-probe.md`; script/test
+  `scripts/phase1/probe_diagd_unlock.py`,
+  `tests/test_phase1_diagd_probe.py`; raw gitignored under
+  `recon/private/phase1c/`.
+- `.264` parity/reachability of `diagd` on UDP 1280 remains unconfirmed;
+  possible causes: daemon absent/not running on Play `.264`, different port/
+  revision, LAN UDP filter, or lost reply. Any further packet needs separate
+  owner approval.
 
 ### Phase 0 — safety net / offline recon
 
@@ -110,21 +119,24 @@ Read this first, then `recon/phase1-summary.md` and the design spec:
      `tests/test_phase1_cgi_switchmode.py`
    - Note: `recon/phase1b-cgi-switchmode.md`
 
-Raw Phase 1/1b outputs are gitignored under `recon/private/phase1/` and
-`recon/private/phase1b/`. The device is currently in its pre-probe state and
-reachable.
+Raw Phase 1/1b/1c outputs are gitignored under `recon/private/phase1/`,
+`recon/private/phase1b/`, and `recon/private/phase1c/`. The device is reachable
+and checked debug TCP ports remain closed.
 
 ## Next steps
 
-Recommended next action — **live probe requires owner approval**:
+Next action requires **fresh owner approval for any additional live packet**:
 
-- `diagd` offline RE is done (`recon/phase1-diagd-protocol.md`). Proposed
-  first live step: one type `0x40` UDP 1280 HDLC frame with a deliberately
-  invalid 8-char password, expecting `Fail` (no `NV_Write`; RAM retry counter
-  +1; verify 8023 closed). Then, only if separately approved and with a real
-  locally-derived datalock code kept out of git, one type `0x40` frame to open
-  `telnetd` on 8023. Never use type `0x47` byte 1 == 1 without explicit
-  override — it writes NV item `0x0f`.
+- `diagd` offline RE is done and the single approved type `0x40` invalid-password
+  probe got **no response** (`recon/phase1c-diagd-probe.md`). Options:
+  - one follow-up diagnostic packet (e.g., type `0x45` `TEST`, no AT/NV path)
+    to see whether any valid HDLC frame reaches a handler; or
+  - a connected-UDP/ICMP port-1280 reachability check (still sends one packet);
+  - obtain exact `.264` binary for comparison, or drop `diagd` and proceed to
+    Phase 2.
+- Never use type `0x47` byte 1 == 1 without explicit override — it writes NV
+  item `0x0f`. Never read/compute/commit real datalock code/IMEI unless
+  explicitly approved and kept in gitignored paths.
 
 Other options (require explicit owner approval for mutating probes):
 
@@ -144,9 +156,11 @@ Other options (require explicit owner approval for mutating probes):
   NVRAM write, or firmware flash without explicit owner approval in that
   session. Read `recon/phase1-summary.md` and list the exact request + rollback
   before asking.
-- Do **not** re-run `scripts/phase1/probe_token_post.py` or
-  `scripts/phase1/probe_cgi_switchmode.py` unless approved — they mutate.
-  `scripts/phase0/device_snapshot.py` also triggers a config backup action.
+- Do **not** re-run `scripts/phase1/probe_token_post.py`,
+  `scripts/phase1/probe_cgi_switchmode.py`, or
+  `scripts/phase1/probe_diagd_unlock.py` unless approved — they mutate/send
+  live traffic. `scripts/phase0/device_snapshot.py` also triggers a config
+  backup action.
 - Do **not** print secrets/tokens/IMEI/serial/MAC or copy them into tracked
   files. Raw data stays in gitignored dirs.
 - Run the full test suite after changes; after staging new files, the
