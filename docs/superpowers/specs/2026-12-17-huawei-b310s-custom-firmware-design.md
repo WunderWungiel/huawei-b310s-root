@@ -2,7 +2,8 @@
 
 - **Date:** 2026-12-17
 - **Status:** approved; Phase 0 complete 2026-12-17 (see
-  `recon/phase0-summary.md`)
+  `recon/phase0-summary.md`); Phase 1 read-only work complete 2026-12-17 (see
+  `recon/phase1-summary.md`, awaiting mutating-test approval)
 - **Owner:** wunderwungiel (personal device, personal use)
 
 ## Intent
@@ -88,6 +89,14 @@ Balong modding community, **[TODO]** to verify in Phase 0/1 before relying on it
   matches leaked key id `778a8d17…`. Exact installed `21.333.01.00.264`
   image and leaked private key still [TODO]. Webserver binary located at
   `app/bin/webserver` (details in `recon/phase0-*.md`).
+- **Phase 1 results [live] (2026-12-17):** CVE-2018-7921 family still present
+  on `21.333.01.00.264`: unauthenticated `/config/*.xml` reads and `SesTokInfo`
+  token generation; token-only GET access works for several status/log/feature
+  routes, no read-only command/root vector. `api/security/acls`/`device/mode`
+  unsupported. Static-only leads: `diagd` telnetd:8023 unlock path, `/CGI`
+  `switchMode` debug XML, `device` diagnosis shell command construction (ping
+  allowlist). Mutating POST tests require owner approval (see
+  `recon/phase1-summary.md`).
 
 ## Approaches
 
