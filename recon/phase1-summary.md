@@ -8,9 +8,11 @@ reboot, no NVRAM changes.
 
 **Phase 1 read-only work complete. No confirmed root vector was found using
 read-only methods.** One confirmed authentication/information-disclosure
-issue (CVE-2018-7921 family) remains live on `.264`, and two static code paths
-need a controlled mutating test or protocol reverse-engineering before they
-can be ruled in or out.
+issue (CVE-2018-7921 family) remains live on `.264`. Phase 1b step 1
+(owner-approved token-only POST to `api/device/mode`) is complete and
+**failed** (`100003`, no state change; see `recon/phase1b-token-post.md`).
+Two static code paths still need a controlled mutating test or protocol
+reverse-engineering before they can be ruled in or out.
 
 ## Completed
 
@@ -38,8 +40,9 @@ can be ruled in or out.
     `api/monitoring/status`, `api/syslog/querylog`,
     `api/device/device-feature-switch`, `api/global/module-switch` return data
     instead of auth errors.
-  - Still no direct command/root surface via read-only GETs; POST behavior is
-    not tested.
+  - Still no direct command/root surface via read-only GETs. Token-only POST
+    to `api/device/mode` (mode 2) was tested in Phase 1b and rejected with
+    `100003`, with no state change; other POST endpoints remain untested.
 - `api/security/acls` is unsupported via the plain GET route (`100002`) and
   `device/mode` remains `100002 No support` (Phase 0), matching community
   reports for 21.333+.
@@ -55,27 +58,23 @@ can be ruled in or out.
 
 ## Proposed next step — approval gate
 
-Testing whether the CVE-2018-7921 token-only session is accepted by
-state-changing POST endpoints requires **owner approval** before execution.
-The lowest-risk useful probes, in order:
+### Phase 1b step 1 — done (failed)
 
-1. **Token-only POST to `/api/device/mode`** (mode enable telnet/AT) with
-   tokens from unauth `SesTokInfo`:
-   - Request body: `<request><mode>2</mode></request>` (same as Phase 0's
-     documented blocked API; authenticated call already returns `100002` with
-     no effect).
-   - Check: response XML; after request, TCP-connect probe to `192.168.8.1:23`
-     only (no login); then disable via mode `0` if it opened.
-   - Stop/rollback: if device disconnects or any state changes, power-cycle;
-     re-read config/status via normal login and compare with Phase 0 backup;
-     do not touch NVRAM/IMEI.
-2. **`POST /CGI` with `sw_debug_mode.xml`** (`<function>switchMode</function>`,
+Token-only `POST /api/device/mode` with tokens from unauth `SesTokInfo` was
+approved and executed (`scripts/phase1/probe_token_post.py`). Result: HTTP
+200 XML error `100003`, port 23 stayed closed, no rollback was needed, and
+authenticated snapshots before/after showed no changed fields. See
+`recon/phase1b-token-post.md`. Raw output is gitignored under
+`recon/private/phase1b/`.
+
+### Remaining probes requiring separate owner approval
+
+1. **`POST /CGI` with `sw_debug_mode.xml`** (`<function>switchMode</function>`,
    `<switchType>1</switchType>`) because the templates remain in `.00`
    webserver; check if it reboots/changes mode or opens debug/telnet. Stop on
    loss of LAN, power-cycle if needed, re-check status/config. This is
-   riskier (community says it may no longer work on 21.333+), so only after
-   step 1 or if step 1 is inconclusive.
-3. **Only if 1–2 fail**: deeper `diagd` protocol RE offline (no device writes)
+   riskier (community says it may no longer work on 21.333+).
+2. **Only if 1 fails**: deeper `diagd` protocol RE offline (no device writes)
    and/or a controlled benign `api/diagnosis/traceroute` test (`127.0.0.1`
    with allowlisted input, then a single injection canary) after separate
    approval.
