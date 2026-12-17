@@ -15,7 +15,7 @@
 - Never commit credentials, IMEI, serial, MAC, firmware binaries, or private API dumps; only `secrets/`, `recon/private/`, `firmware/` and local `.venv/` hold these and all are gitignored.
 - No device-mutating operations (no flash, no config restore, no reboot) during Phase 0; read-only API calls + config export only.
 - Do not touch NVRAM/IMEI partitions or parameters.
-- Record live values into the local secret file: IMEI `***REMOVED***`, serial `***REMOVED***`, MAC `***REMOVED***`, HW `WL1B310FM03`, FW `21.333.01.00.264`, WebUI `17.100.09.00.03`.
+- Record live values into the local secret file only (never tracked): IMEI, serial, MAC live in gitignored `secrets/router.env`/`secrets/device-secrets.md`; HW `WL1B310FM03`, FW `21.333.01.00.264`, WebUI `17.100.09.00.03` are recorded in the spec.
 - Panel: `http://192.168.8.1`, user `admin`, password stored only in gitignored `secrets/router.env` (source: local prior session, never printed in logs/commits).
 - Prefer exact stock B310s-22 `21.333.01.00.264` image; generic EU B310s-22 `21.333.x` fallback is acceptable.
 - Stop if the device becomes unreachable or any API call would alter state; report instead.

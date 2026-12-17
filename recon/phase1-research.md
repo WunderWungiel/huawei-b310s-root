@@ -2,8 +2,10 @@
 
 Date: 2026-12-17. External sources collected via web search and cross-checked
 against Phase 1 static audit (`recon/phase1-static-audit.md`) and live read-only
-probes (`recon/phase1-live-probes.md`). Raw live outputs for the extra CVE
-checks are under gitignored `recon/private/phase1/raw/` and are not committed.
+probes (`recon/phase1-live-probes.md`). The config/token/page checks below are
+implemented in `scripts/phase1/probe_readonly.py` (`CVE_CONFIG_PATHS`,
+`TOKEN_GET_PATHS`, `PAGE_PATHS`) with raw responses under gitignored
+`recon/private/phase1/raw/`.
 
 ## 1. CVE-2018-7921 — unauthenticated config files + token generation
 

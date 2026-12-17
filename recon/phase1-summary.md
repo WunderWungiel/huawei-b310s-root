@@ -19,9 +19,12 @@ can be ruled in or out.
    call site, `input_event`, plus `device` diagnosis shell commands and `diagd`
    telnetd-port-8023 launch.
 2. **Live read-only probes** (`recon/phase1-live-probes.md`, script
-   `scripts/phase1/probe_readonly.py`): authenticated + unauthenticated GET
-   sweep of syslog/ACL/diagnosis/status/info/token endpoints; raw responses
-   gitignored under `recon/private/phase1/`.
+   `scripts/phase1/probe_readonly.py`): authenticated + unauthenticated +
+   token-only GET sweep of syslog/ACL/diagnosis/status/info/token endpoints,
+   CVE-2018-7921 config XML and token-only routes, and hidden WebUI page GETs;
+   raw responses gitignored under `recon/private/phase1/`. The script disables
+   redirect following and parses Huawei `<error><code>` XML separately from
+   API data.
 3. **Research** (`recon/phase1-research.md`): CVE-2018-7921, blocked
    `device/mode` on 21.333, `/CGI` `switchMode` debug XML, modified firmware
    and ModFW Kitchen notes, plus live cross-checks.
@@ -84,6 +87,8 @@ staging the generic `.00` image as rollback.
 
 ## Verification
 
-- Phase 1 scripts and notes committed; raw data and firmware remain gitignored.
-- No SECRETS/IMEI/serial/MAC/token values in tracked notes (checked by
-  `git diff`/grep before commit).
+- Phase 1 scripts and tests committed; raw data and firmware remain gitignored.
+- Phase 1 notes contain no secrets/IMEI/serial/MAC/token values; a test scans
+  tracked files against local `secrets/device-secrets.md` identifiers. (A
+  pre-existing Phase 0 script/plan leak was also removed in this branch; old
+  commits still contain it if history is ever pushed.)

@@ -8,26 +8,31 @@ EU B310s-22 `21.333.01.00.00` image (Phase 0 fallback). The live device runs
 Raw inventory (gitignored): `recon/private/phase1/static-audit.json`, produced
 by `scripts/phase1/static_audit.py`.
 
-## Artifacts audited
+## Scope produced by the committed script
+
+`scripts/phase1/static_audit.py` automatically scans:
 
 - `app/bin/webserver` — ELF 32-bit ARM, stripped, 134,768 bytes, SHA-256
-  `d9f056c308c8c091fc8e9ccad79521621b7a5fd5012ed52ece1883fdd0ee811f`.
-- `app/bin/device`, `app/bin/diagd`, and other `app/bin/*` ELF binaries
-  scanned for dangerous symbols and keywords.
-- `app/lib/libwebsdk*.so`, `libplatform.so`, `libnetplatform.so` scanned for
-  endpoint/command strings.
+  `d9f056c308c8c091fc8e9ccad79521621b7a5fd5012ed52ece1883fdd0ee811f`:
+  strings/endpoints/paths/keywords, dynamic symbols, dangerous-import filter,
+  and printable route-table pairs from `.data.rel.ro`.
+- All other ELF files under `app/bin/` (35 binaries total; 26 with keyword or
+  dangerous-import hits) for dangerous imports and a small keyword set.
+- All ELF `.so` files under `app/lib/` (28 libraries total; 19 with
+  endpoints/keywords/dangerous-import hits).
 
-## Webserver: imports and sinks
+Ghidra disassembly/decompilation cited below is **manual ad-hoc analysis** of
+the `.00` binaries; the Ghidra project/scripts are not committed, so those
+specific call-site claims are not reproduced by `static_audit.py`.
 
-Dangerous/relevant dynamic symbols in `webserver`:
+## Webserver: imports and sinks (script + manual Ghidra)
 
-- `osa_system` (imported; one Thumb call site found at file offset `0xb22a`
-  inside `FUN_0001b134`, Ghidra address `0x1b22a`).
-- `osa_strncat_s`, `osa_str_check_postbody`, `osa_str_check_postbodyEX`,
-  `osa_str_check_post_special`, `osa_str_html_encode`.
-- XML helpers (`cl_xmlParse`, `cl_xmlGetNodeChildByName`, ...), `dlopen`.
+Dangerous/relevant dynamic symbols filtered by the script:
+`dlopen`, `osa_strncat_s`, `osa_system` (plus the full symbol list in JSON:
+`osa_str_check_postbody*`, `osa_str_check_post_special`, `osa_str_html_encode`,
+`cl_xmlParse`, etc.).
 
-### `osa_system` call site
+### Manual Ghidra finding: `osa_system` call site
 
 `FUN_0001b134` (caller `FUN_0001b4b4`) is reached for requests whose URL
 contains both `updataredirect=` and `/html/redirect.html`. It:
@@ -43,13 +48,14 @@ The `osa_system` format uses a numeric argument and a constant path, so this
 specific call is not an obvious command-injection sink. It is a write path to
 `/proc/app_proc/prsite/rand` gated by a value already present in that file.
 
-## Webserver: route dispatch table and handlers
+## Webserver: route dispatch table
 
-A route dispatch table exists in `.data.rel.ro` at ELF vaddr `0x20958`
-(file offset `0x1f958`): pairs of string pointer + handler pointer. Entries
-observed (handler file offsets are Thumb entry addresses; Ghidra shows `+0x10000`):
+The committed script extracts 33 printable route pairs from `.data.rel.ro`
+(`vaddr 0x20958`, file offset `0x1f958`): string key + code handler pointer.
+Handler offsets below are file offsets/ELF virtual addresses (Thumb entry
+bit set; Ghidra adds image base `0x10000`).
 
-| Route key | Handler (file offset) |
+| Route key | Handler |
 | --- | --- |
 | `login` | `0x5fe1` |
 | `logout` | `0x6d39` |
@@ -65,15 +71,27 @@ observed (handler file offsets are Thumb entry addresses; Ghidra shows `+0x10000
 | `white_list_switch` | `0x8499` |
 | `pwd` | `0x76e5` |
 | `SesTokInfo` | `0x4205` |
-| `publickey` | `0x7bad` (approx.; table entry at `0x1f9d0`) |
-| `converged-status` | `0x12de9` (table at `0x1f9e0`) |
+| `publickey` | `0x7bad` |
+| `converged-status` | `0x12de9` |
 | `current-language` | `0x12cb9` |
 | `homepage` | `0x12f39` |
 | `storage-setitem` | `0x14505` |
 | `storage-getitem` | `0x1305d` |
 | `module-switch` | `0x132bd` |
+| `createdir` | `0x14e29` |
+| `deletefile` | `0x152e1` |
+| `sdcapacity` | `0x15615` |
+| `sdcard` | `0x15fa9` |
+| `Check_file_exist` | `0x14bf9` |
+| `getpath` | `0x1543d` |
+| `sdfilestate` | `0x16c61` |
+| `uploadflag` | `0x16ee1` |
+| `sdcardsamba` | `0x179a5` |
+| `share-account` | `0x189c1` |
+| `printerlist` | `0x17b75` |
+| `dlna-setting` | `0x18dd1` |
 
-### `input_event` handler
+### Manual Ghidra finding: `input_event` handler
 
 `FUN_00016c70` (file offset `0x16c70`, route `input_event`) requires an
 authenticated-ish context pointer (`param_1` / session struct), accepts
@@ -82,10 +100,11 @@ its value to be a single character `'0'` or `'1'`, calls `atoi`, then calls
 `FUN_00016be4()`. No shell/system call is visible in this handler. It looks
 like a screen/input-event state setter, not a root vector by itself.
 
-## `device` binary: diagnosis command execution (high-interest lead)
+## `device` binary: diagnosis command execution (manual static lead)
 
-`app/bin/device` contains ping/traceroute handlers and imports `osa_system`
-and `system`. Relevant strings:
+`app/bin/device` (scanned by script: `osa_system` import hit) contains
+ping/traceroute handlers and imports `osa_system` and `system`. Relevant
+strings:
 
 - `ping '%s' -s %d -c 3 -W %d %s`
 - `%s 1>/var/pingres.txt 2>>/var/pingres.txt&& echo __finished__ >>/var/pingres.txt ||  echo __error__ >>/var/pingres.txt`
@@ -94,8 +113,8 @@ and `system`. Relevant strings:
 - allowlist: `abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789./-:`
 - endpoint/keyword strings: `diagnosis`, `tracerouteresult`, `ping`, `traceroute`
 
-`FUN_0002d180` (ping path, Ghidra address; file offset `~0x1d180`) parses XML
-fields `target`, `packetsize`, `timeout`, `fragment`, then:
+`FUN_0002d180` (manual Ghidra; ping path) parses XML fields `target`,
+`packetsize`, `timeout`, `fragment`, then:
 
 - Checks the target length (`<= 0x3f`) and every character against the
   allowlist above before constructing and running the `ping ...` command.
@@ -103,16 +122,17 @@ fields `target`, `packetsize`, `timeout`, `fragment`, then:
 - Writes results to `/var/pingres.txt` via `osa_system`.
 
 The `traceroute` command strings and handler exist in the same binary and use
-a similar `%s -n '%s' -m %d -w %d` format; the allowlist is referenced from
-the ping function, and traceroute validation/allowlist sharing was not fully
-confirmed from the `.00` binary. Because the shell command embeds the target
-inside single quotes, any bypass of the allowlist (or a different validation
-path in `.264`) would be a command-injection candidate. Do not send diagnosis
-requests until the traceroute handler and live `.264` validation are checked.
+a similar `%s -n '%s' -m %d -w %d` format; traceroute validation/allowlist
+sharing was not fully confirmed from the `.00` binary. Because the shell
+command embeds the target inside single quotes, any bypass of the allowlist
+(or a different validation path in `.264`) would be a command-injection
+candidate. Do not send diagnosis requests until the traceroute handler and
+live `.264` validation are checked.
 
-## `diagd` binary: hidden telnet launch (high-interest lead)
+## `diagd` binary: hidden telnet launch (manual static lead)
 
-`app/bin/diagd` (14 KB, UDP diagnostic/unlock server) contains:
+`app/bin/diagd` (14 KB; script keyword hit) is a UDP diagnostic/unlock server
+and contains:
 
 - `busybox telnetd -b %s -p 8023 -l sh &`
 - `NV_Read  TYPE_CPE_TELNET_SWITCH_NVIM_STRU failed`
@@ -129,12 +149,29 @@ static root lead found so far, but it is gated by an unlock password protocol
 and likely only reachable via the `diagd` UDP interface, not the WebUI alone.
 It needs protocol reverse-engineering and a live `.264` reachability check.
 
-## Other binaries with keyword hits
+## Script scan results: binaries and libraries
 
-`scripts/phase1/static_audit.py` flagged `osa_system`/`popen`/`telnet`/`shell`
-in: `atproxy`, `device`, `diagd`, `led`, `multiupg`, `npdaemon`, `pppd`,
-`sysguard`, `syswatch`, `update`, `wl`. `libwebsdk.so` contains `osa_system`
-and `TSP_XML_RegDebugFunc`; `libwebsdk_postevent.so` contains `osa_system`.
+The script found dangerous-import/keyword hits in `app/bin`: `atproxy`
+(`osa_system`, `popen`), `device`, `diagd`, `led`, `multiupg`, `npdaemon`
+(`telnet`, `popen`), `pppd`, `sysguard`, `syswatch`, `update`, `wl` (plus
+additional `debug`/`password` keyword-only hits in 26 of 35 binaries).
+
+In `app/lib` (19 of 28 libraries with hits), notable dangerous imports and
+keywords include:
+
+- `libwebsdk.so`: `dlopen`, `execv`, `system`, keywords `osa_system`, `debug`,
+  `password`, `syslog`, `command`.
+- `libwebsdk_postevent.so`: `osa_system`.
+- `libwebsdk_syswatchapi.so`: `execl`, `system`.
+- `libpublicapi.so`: `dlopen`, `execl`; `libshared.so`: `execvp`.
+- `libcradlecall_api.so`, `libnetplatform.so`, `libnvram.so`,
+  `libplatform.so`, `libpppcapi.so`: `system`.
+- `libwl.so`: `execl`, `execvp`, `osa_strncat_s`, `popen`.
+- `libiupnp.so`: `popen`.
+
+The script's library endpoint extraction found no API route strings in the
+`.so` files (API routes appear mostly in the front-end assets and in other
+binaries).
 
 ## Conclusions / Phase 1 static leads
 

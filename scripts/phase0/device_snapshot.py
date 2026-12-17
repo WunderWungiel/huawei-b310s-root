@@ -28,13 +28,24 @@ ROUTER_ENV = SECRETS / "router.env"
 
 EXPECTED = {
     "DeviceName": "B310s-22",
-    "SerialNumber": "***REMOVED***",
-    "Imei": "***REMOVED***",
     "HardwareVersion": "WL1B310FM03",
     "SoftwareVersion": "21.333.01.00.264",
     "WebUIVersion": "17.100.09.00.03",
-    "MacAddress1": "***REMOVED***",
 }
+
+IDENTIFIER_ENV = {
+    "SerialNumber": "ROUTER_SERIAL",
+    "Imei": "ROUTER_IMEI",
+    "MacAddress1": "ROUTER_MAC",
+}
+
+
+def load_expected(env: dict[str, str]) -> dict[str, str]:
+    expected = dict(EXPECTED)
+    for field, env_key in IDENTIFIER_ENV.items():
+        if env.get(env_key):
+            expected[field] = env[env_key]
+    return expected
 
 
 def load_env() -> dict[str, str]:
@@ -178,7 +189,7 @@ def main() -> int:
         info = info_res["value"]
         mismatches = {
             key: {"expected": value, "actual": info.get(key)}
-            for key, value in EXPECTED.items()
+            for key, value in load_expected(env).items()
             if str(info.get(key)) != value
         }
         if mismatches:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Phase 1 read-only live API probe (GET-only, authenticated + unauthenticated).
+"""Phase 1 read-only live API probe (GET-only, auth + unauth + token + CVE checks).
 
 Uses credentials from secrets/router.env, writes raw responses under the
 gitignored recon/private/phase1/raw/, and a machine-readable summary to
@@ -24,8 +24,8 @@ OUT_DIR = ROOT / "recon" / "private" / "phase1"
 RAW_DIR = OUT_DIR / "raw"
 ENV_FILE = SECRETS / "router.env"
 
-# Explicit read-only GET allowlist. Do not add control/reboot/reset/restore/
-# upload/password/switch-setting endpoints here.
+# Explicit read-only GET allowlists. Do not add control/reboot/reset/restore/
+# upload/password/mode/ping/traceroute endpoints here.
 PROBE_PATHS = [
     "api/syslog/querylog",
     "api/syslog/processlog",
@@ -37,6 +37,37 @@ PROBE_PATHS = [
     "api/device/basic_information",
     "api/online-update/status",
     "api/webserver/SesTokInfo",
+]
+
+# CVE-2018-7921 read-only checks: unauthenticated config XML files.
+CVE_CONFIG_PATHS = [
+    "config/deviceinformation/config.xml",
+    "config/dialup/config.xml",
+    "config/global/config.xml",
+    "config/global/net-type.xml",
+    "config/lan/config.xml",
+    "config/pcassistant/config.xml",
+    "config/voice/config.xml",
+    "config/wifi/configure.xml",
+]
+
+# Read-only GET endpoints probed with a token-only (unauthenticated) session.
+TOKEN_GET_PATHS = [
+    "api/cradle/status-info",
+    "api/device/information",
+    "api/monitoring/status",
+    "api/security/acls",
+    "api/syslog/querylog",
+    "api/online-update/configuration",
+    "api/device/device-feature-switch",
+    "api/global/module-switch",
+]
+
+# Authenticated hidden WebUI page GET checks.
+PAGE_PATHS = [
+    "html/switchDebugMode.html",
+    "html/switchProjectMode.html",
+    "html/logsetting.html",
 ]
 
 STUB_MARKER = b"update_newPage"
@@ -68,7 +99,7 @@ def response_shape(body: bytes, content_type: str) -> str:
     stripped = body.lstrip()
     if b"<html" in stripped[:200].lower() or STUB_MARKER in body:
         return "html_stub" if STUB_MARKER in body else "html"
-    if stripped.startswith(b"<?xml") or stripped.startswith(b"<response"):
+    if stripped.startswith(b"<?xml") or stripped.startswith(b"<response") or stripped.startswith(b"<error"):
         return "xml"
     if stripped[:1] in (b"{", b"["):
         return "json"
@@ -81,6 +112,26 @@ def response_shape(body: bytes, content_type: str) -> str:
         return "text"
     except UnicodeDecodeError:
         return "binary"
+
+
+def error_code(body: bytes, shape: str) -> str:
+    """Return Huawei API error code, 'xml_error'/'json_error', or '' for data."""
+    if shape == "xml":
+        m = re.search(rb"<error>\s*(?:<code>([^<]*)</code>)?", body)
+        if m:
+            return m.group(1).decode(errors="ignore").strip() if m.group(1) else "xml_error"
+        return ""
+    if shape == "json":
+        try:
+            parsed = json.loads(body.decode("utf-8"))
+        except Exception:
+            return ""
+        if isinstance(parsed, dict) and (
+            "error" in parsed or "errcode" in parsed or "code" in parsed
+        ):
+            value = parsed.get("code", parsed.get("errcode"))
+            return str(value) if value not in (None, "") else "json_error"
+    return ""
 
 
 def is_stub(body: bytes) -> bool:
@@ -100,18 +151,21 @@ def probe_once(
 ) -> dict[str, Any]:
     url = f"{base}/{path}"
     try:
-        resp = session.get(url, timeout=30, allow_redirects=True)
+        resp = session.get(url, timeout=30, allow_redirects=False)
         body = resp.content
         status = resp.status_code
         content_type = resp.headers.get("Content-Type", "")
+        location = resp.headers.get("Location", "")
         error = ""
     except requests.RequestException as exc:
         body = b""
         status = 0
         content_type = ""
+        location = ""
         error = type(exc).__name__
 
     shape = response_shape(body, content_type)
+    api_error = error_code(body, shape)
     raw_path = raw_dir / f"{auth}-{slug(path)}.bin"
     raw_path.write_bytes(body)
     low = body.lower()
@@ -120,12 +174,18 @@ def probe_once(
     notable = []
     if error:
         notable.append(f"error:{error}")
-    if auth == "unauth" and status == 200 and shape in ("xml", "json", "text") and not stub:
-        notable.append("unauth_non_stub_200")
+    if 300 <= status < 400:
+        notable.append("redirect")
+    if auth in ("unauth", "token") and status == 200 and shape in ("xml", "json") and not stub and not api_error:
+        notable.append("unauth_non_error_200")
     if hits:
         notable.append("patterns:" + ",".join(hits))
     if stub:
         notable.append("index_stub")
+    try:
+        raw_rel = str(raw_path.relative_to(ROOT))
+    except ValueError:
+        raw_rel = str(raw_path)
     return {
         "endpoint": path,
         "auth": auth,
@@ -134,8 +194,11 @@ def probe_once(
         "content_type": content_type,
         "length": len(body),
         "response_shape": shape,
+        "api_error": api_error,
         "body_sha256": hashlib.sha256(body).hexdigest(),
-        "raw_file": str(raw_path.relative_to(ROOT)),
+        "raw_file": raw_rel,
+        "final_url": url if status < 300 or status >= 400 else url,
+        "redirect_location": location if 300 <= status < 400 else "",
         "error": error,
         "notable": notable,
     }
@@ -153,8 +216,31 @@ def main() -> int:
     anon = requests.Session()
     for path in PROBE_PATHS:
         results.append(probe_once(anon, base, path, "unauth", RAW_DIR))
+    for path in CVE_CONFIG_PATHS:
+        results.append(probe_once(anon, base, path, "unauth", RAW_DIR))
 
-    # 2) Authenticated GET probes (login is the only POST, inside Connection).
+    # 2) Token-only GET probes using unauthenticated SesTokInfo (CVE-2018-7921).
+    token_session = requests.Session()
+    try:
+        token_resp = token_session.get(f"{base}/api/webserver/SesTokInfo", timeout=30, allow_redirects=False)
+        ses_match = re.search(r"<SesInfo>([^<]+)</SesInfo>", token_resp.text)
+        tok_match = re.search(r"<TokInfo>([^<]+)</TokInfo>", token_resp.text)
+        if ses_match and tok_match:
+            ses = ses_match.group(1)
+            cookie_val = ses.split("=", 1)[1] if ses.startswith("SessionID=") else ses
+            token_session.headers.update(
+                {
+                    "Cookie": f"SessionID={cookie_val}",
+                    "__RequestVerificationToken": tok_match.group(1),
+                    "X-Requested-With": "XMLHttpRequest",
+                }
+            )
+            for path in TOKEN_GET_PATHS:
+                results.append(probe_once(token_session, base, path, "token", RAW_DIR))
+    except requests.RequestException:
+        pass
+
+    # 3) Authenticated GET probes (login is the only POST, inside Connection).
     http = requests.Session()
     with Connection(
         env["ROUTER_URL"],
@@ -163,14 +249,19 @@ def main() -> int:
         requests_session=http,
         timeout=30,
     ):
-        for path in PROBE_PATHS:
+        for path in PROBE_PATHS + PAGE_PATHS:
             results.append(probe_once(http, base, path, "auth", RAW_DIR))
 
     out_file = OUT_DIR / "probes.json"
     out_file.write_text(json.dumps({"probes": results}, indent=2, ensure_ascii=False) + "\n")
 
     for item in results:
-        extra = ",".join(item["notable"])
+        extra_parts = list(item["notable"])
+        if item["api_error"]:
+            extra_parts.append(f"api_error:{item['api_error']}")
+        if item["redirect_location"]:
+            extra_parts.append(f"->{item['redirect_location']}")
+        extra = ",".join(extra_parts)
         print(
             f"{item['auth']:6} {item['status']:>3} {item['response_shape']:8} "
             f"{item['length']:>6} {item['endpoint']}" + (f" [{extra}]" if extra else "")
