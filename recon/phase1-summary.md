@@ -13,9 +13,10 @@ issue (CVE-2018-7921 family) remains live on `.264`. Phase 1b step 1
 **failed** (`100003`, no state change; see `recon/phase1b-token-post.md`).
 Phase 1b step 2 (owner-approved `POST /CGI` `switchMode`) is also complete
 and **failed** (HTTP 404, no state change; see
-`recon/phase1b-cgi-switchmode.md`). Remaining static leads need offline
-protocol reverse-engineering and/or a separately approved diagnosis test
-before they can be ruled in or out.
+`recon/phase1b-cgi-switchmode.md`). Offline reverse-engineering of the `diagd`
+UDP unlock protocol from the generic `.00` binary is now complete (no device
+interaction; `recon/phase1-diagd-protocol.md`); a controlled live test or
+Phase 2 needs separate owner approval.
 
 ## Completed
 
@@ -33,6 +34,14 @@ before they can be ruled in or out.
 3. **Research** (`recon/phase1-research.md`): CVE-2018-7921, blocked
    `device/mode` on 21.333, `/CGI` `switchMode` debug XML, modified firmware
    and ModFW Kitchen notes, plus live cross-checks.
+4. **Offline `diagd` protocol RE** (`recon/phase1-diagd-protocol.md`; offline
+   framing/request helpers in `scripts/phase1/diagd_protocol.py`, tests in
+   `tests/test_phase1_diagd_protocol.py`): UDP 1280 on `0.0.0.0`, HDLC/PPP
+   FCS-16 framing, 9-entry command table, unlock types `0x40`/`0x47` requiring
+   an 8-char `AT^DATALOCK` password, and `telnetd -b <lan-ip> -p 8023 -l sh &`
+   launch on success. Type `0x47` byte 1 == 1 additionally writes NV item
+   `0x0f` (persistent NVRAM write) — flagged as conflict with project NVRAM
+   rule.
 
 ## Key findings
 
@@ -49,9 +58,12 @@ before they can be ruled in or out.
 - `api/security/acls` is unsupported via the plain GET route (`100002`) and
   `device/mode` remains `100002 No support` (Phase 0), matching community
   reports for 21.333+.
-- **Static candidates not yet tested live**:
-  - `diagd` UDP unlock path that can start `telnetd -p 8023 -l sh` (gated by a
-    datalock/password check; protocol undocumented publicly).
+- **Static leads not yet tested live**:
+  - `diagd` UDP unlock protocol now reconstructed offline from `.00`
+    (`recon/phase1-diagd-protocol.md`): HDLC-framed UDP 1280 unlock types
+    `0x40`/`0x47` with 8-char datalock password; success starts
+    `telnetd -b <lan-ip> -p 8023 -l sh &`. Reachability/`.264` parity
+    unverified; type `0x47` byte 1 == 1 writes NV item `0x0f` (NVRAM).
   - `/CGI` `switchMode` debug XML present in `.00` webserver; WebUI page 404s
     on `.264`; community says debug-mode route stopped working after ~21.316.
   - `device` ping/traceroute constructs shell commands from XML fields; ping
@@ -83,9 +95,13 @@ changed fields. No further mutating request was sent. See
 
 ### Remaining probes requiring separate owner approval
 
-1. Deeper `diagd` protocol RE offline (no device writes) and/or a controlled
-   benign `api/diagnosis/traceroute` test (`127.0.0.1` with allowlisted input,
-   then a single injection canary) after separate approval.
+1. Controlled `diagd` live probe (details/proposal in
+   `recon/phase1-diagd-protocol.md`): first a single type `0x40` HDLC UDP
+   packet with a deliberately invalid 8-char password to confirm UDP 1280
+   reachability and `Fail` response; then, only with owner-approved real
+   datalock code, type `0x40` for root telnetd on 8023. Avoid type `0x47`
+   byte 1 == 1 (NV item `0x0f` write). And/or a controlled benign
+   `api/diagnosis/traceroute` test after separate approval.
 
 If the owner prefers not to mutate stock state: skip to **Phase 2 (custom
 image build)** instead — needs the leaked signing keypair, `qhuaweiflash`, a
@@ -95,6 +111,8 @@ staging the generic `.00` image as rollback.
 ## Verification
 
 - Phase 1 scripts and tests committed; raw data and firmware remain gitignored.
+- Offline `diagd` protocol framing/request tests added; full suite passes
+  (**30 tests**).
 - Phase 1 notes contain no secrets/IMEI/serial/MAC/token values; a test scans
   tracked files against local `secrets/device-secrets.md` identifiers. (A
   pre-existing Phase 0 script/plan leak was also removed in this branch; old

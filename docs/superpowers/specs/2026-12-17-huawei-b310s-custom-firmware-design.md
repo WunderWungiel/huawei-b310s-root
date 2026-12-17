@@ -4,7 +4,8 @@
 - **Status:** approved; Phase 0 complete 2026-12-17 (see
   `recon/phase0-summary.md`); Phase 1 read-only work complete 2026-12-17; Phase
   1b approved probes (token-only `device/mode` POST, `/CGI` `switchMode`) both
-  failed 2026-12-17 (see `recon/phase1-summary.md`)
+  failed 2026-12-17; `diagd` UDP protocol reverse-engineered offline 2026-12-17
+  (see `recon/phase1-summary.md`, `recon/phase1-diagd-protocol.md`)
 - **Owner:** wunderwungiel (personal device, personal use)
 
 ## Intent
@@ -98,9 +99,13 @@ Balong modding community, **[TODO]** to verify in Phase 0/1 before relying on it
   `switchMode` debug XML, `device` diagnosis shell command construction (ping
   allowlist). Phase 1b owner-approved mutating probes both failed with no state
   change: token-only POST `api/device/mode` returned `100003`, and `POST /CGI`
-  `switchMode` returned HTTP 404 (see `recon/phase1b-*.md`). Remaining leads:
-  offline `diagd` RE and/or separately approved diagnosis test, or Phase 2
-  custom image build.
+  `switchMode` returned HTTP 404 (see `recon/phase1b-*.md`). Offline `diagd`
+  protocol RE (`.00`): UDP 1280 HDLC/PPP frames, unlock types `0x40`/`0x47`
+  with 8-char `AT^DATALOCK` password, success starting `telnetd` on LAN IP
+  port 8023 (`-l sh`); type `0x47` byte 1 == 1 writes NV item `0x0f` (NVRAM)
+  (`recon/phase1-diagd-protocol.md`). Remaining leads: separately approved
+  `diagd` live protocol probe and/or diagnosis test, or Phase 2 custom image
+  build.
 
 ## Approaches
 

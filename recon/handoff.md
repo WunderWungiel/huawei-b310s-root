@@ -23,7 +23,7 @@ Read this first, then `recon/phase1-summary.md` and the design spec:
 - Repo: `/home/wunderwungiel/Projects/huawei`
 - Python: use `.venv/bin/python`
 - Test command: `.venv/bin/python -m unittest discover -s tests -v`
-  (currently **19 tests pass**; includes a tracked-file device-identifier scan)
+  (currently **30 tests pass**; includes a tracked-file device-identifier scan)
 - Device: `http://192.168.8.1`, FW `21.333.01.00.264`,
   WebUI `17.100.09.00.03`, reachable.
 - Local secrets/config (gitignored, do not echo into transcripts or commit):
@@ -33,6 +33,21 @@ Read this first, then `recon/phase1-summary.md` and the design spec:
   `.superpowers/`.
 
 ## Current state (completed)
+
+### Phase 1 offline follow-up — `diagd` UDP protocol (completed, no live packet)
+
+- Reverse-engineered `diagd` from the unpacked `.00` binary:
+  `recon/phase1-diagd-protocol.md`; offline frame/request helpers in
+  `scripts/phase1/diagd_protocol.py`, tests in
+  `tests/test_phase1_diagd_protocol.py` (**30 tests pass**).
+- Key points: UDP `0.0.0.0:1280`, HDLC/PPP FCS-16 framing, 9-command table,
+  unlock types `0x40`/`0x47` with 8-char `AT^DATALOCK` password (at offset
+  `0x0b`), success launches `busybox telnetd -b <lan-ip> -p 8023 -l sh &`.
+  Type `0x47` with byte 1 == 1 writes **NV item `0x0f`** (persistent NVRAM,
+  conflicts with no-NVRAM-write rule); type `0x40` avoids `NV_Write`.
+- No live packet sent; `.264` parity and UDP 1280 reachability still
+  unverified; live probe needs explicit owner approval and (for real unlock)
+  the unit's 8-char datalock code, kept out of git.
 
 ### Phase 0 — safety net / offline recon
 
@@ -101,14 +116,15 @@ reachable.
 
 ## Next steps
 
-Recommended **offline first (no device writes/approval needed)**:
+Recommended next action — **live probe requires owner approval**:
 
-- **Reverse-engineer `diagd` UDP protocol** from
-  `firmware/unpacked/app/bin/diagd` (14 KB): find UDP port/bind address,
-  request/response format, password/datalock check, and exact unlock flow that
-  writes the telnet switch and launches `telnetd -p 8023 -l sh`. Produce a
-  sanitized report under `recon/`. Then decide whether a controlled live test
-  needs owner approval. Remember static binary is `.00`, live device `.264`.
+- `diagd` offline RE is done (`recon/phase1-diagd-protocol.md`). Proposed
+  first live step: one type `0x40` UDP 1280 HDLC frame with a deliberately
+  invalid 8-char password, expecting `Fail` (no `NV_Write`; RAM retry counter
+  +1; verify 8023 closed). Then, only if separately approved and with a real
+  locally-derived datalock code kept out of git, one type `0x40` frame to open
+  `telnetd` on 8023. Never use type `0x47` byte 1 == 1 without explicit
+  override — it writes NV item `0x0f`.
 
 Other options (require explicit owner approval for mutating probes):
 
