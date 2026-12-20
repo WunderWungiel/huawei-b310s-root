@@ -1,6 +1,7 @@
 # Handoff — Huawei B310s-22 custom root project
 
-Date: 2026-12-20. Branch: see `git log` for latest commit.
+Date: 2026-12-20. Phase 3 live-flash commit: `16ea2cd`
+(`feat: complete Phase 3 live flash with corrected _CPE signing`).
 Read this first, then `recon/phase2-summary.md`, `recon/phase1-summary.md`
 and the design spec:
 `docs/superpowers/specs/2026-12-17-huawei-b310s-custom-firmware-design.md`.
@@ -25,8 +26,11 @@ and the design spec:
 - Python: use `.venv/bin/python`
 - Test command: `.venv/bin/python -m unittest discover -s tests -v`
   (currently **121 tests pass**; includes a tracked-file device-identifier scan)
-- Device: `http://192.168.8.1`, FW `21.333.01.00.264`,
-  WebUI `17.100.09.00.03`, reachable.
+- Device: `http://192.168.8.1`, running the custom rooted image (reports
+  `SoftwareVersion` `21.333.01.00.00` from the generic `.00` payload;
+  partition headers spoofed to `21.333.01.00.264`), WebUI `17.100.09.00.03`,
+  reachable. TCP 23 telnet root is active; hostname `huawei-b310`. Router has
+  no default route currently and LTE remains `NO SERVICE`.
 - Local secrets/config (gitignored, do not echo into transcripts or commit):
   `secrets/router.env`, `secrets/device-secrets.md`,
   `secrets/device-snapshot.json`, `secrets/webui-config-backup.bak`.
