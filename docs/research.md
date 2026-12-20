@@ -11,8 +11,10 @@ final root solution was chosen. Companion documents:
 - `docs/flash-and-rollback.md` — flash/rollback runbook and the live flash
   outcome.
 
-Epistemic tags used below: **[live]** confirmed on this unit, **[doc]**
-documented by the Balong modding community.
+Epistemic tags used below: **[live]** confirmed on this unit, **[firmware]**
+derived from the extracted stock firmware (static evidence; not yet confirmed
+on running hardware unless also marked **[live]**), **[doc]** documented by
+the Balong modding community.
 
 ## Goal and ground rules
 
@@ -29,20 +31,42 @@ without opening the case. Rules observed throughout the project:
   git. Raw output lives under gitignored `recon/private/`, `secrets/`,
   `firmware/`.
 
-Rejected alternatives: hardware USB flashing (requires case opening +
-soldering; last resort only) and a literal OpenWrt port (no mainline target
-exists for the Hi6921 SoC; no Wi-Fi/modem drivers; months of work for a
-worse result).
+Out of scope for this project (though not ruled out as a future effort):
+hardware USB flashing (requires case opening + soldering; last resort only) and
+a literal OpenWrt port. A dedicated OpenWrt port is a separate, challenging but
+plausible development project: the extracted firmware points to a Broadcom
+BCM43217 Wi-Fi chip (supported by upstream Linux `b43`, with 802.11n/HT
+caveats), Ethernet appears to use the upstream-supported `stmmac` controller,
+Huawei GPL kernel sources exist, and a related Balong device reportedly runs a
+reconstructed vendor kernel. There is still no mainline Hi6921 target, and
+modem integration plus the CPU/RAM constraints would need substantial work;
+this repository's working vendor-kernel root route is the practical option in
+the meantime.
 
-## Device and firmware facts [live]
+## Device and firmware facts
 
-- B310s-22, HW `WL1B310FM03`, FW `21.333.01.00.264`, WebUI `17.100.09.00.03`.
-- HiSilicon Balong Hi6921 (V7R11): 2× ARMv7 (Linux 3.4.5, bionic), 128 MB
-  RAM, 128 MB NAND, RTL8192ES Wi-Fi, 1 FE RJ45, no USB socket.
+- Identification **[live]**: B310s-22, HW `WL1B310FM03`, FW
+  `21.333.01.00.264`, WebUI `17.100.09.00.03`.
+- SoC/platform **[doc]**: HiSilicon Balong Hi6921 (V7R11), 2× ARMv7 cores,
+  128 MB RAM, 128 MB NAND. The platform docs note that only ~41 MB of RAM is
+  available to Linux because of modem reservations (the live figure may be
+  around 41–50 MB).
+- CPU/memory as seen by Linux **[firmware]**: the extracted `Kernel_R11` image
+  is Linux 3.4.5 (bionic/Android modifications) built without enabled SMP
+  support, so Linux runs on a single core. Verify the online CPU count and
+  `MemTotal` in `/proc/cpuinfo` and `/proc/meminfo` on the running system before
+  marking either **[live]**.
+- Wi-Fi **[firmware]**: **Broadcom BCM43217 (PCIe)**, not Realtek RTL8192ES.
+  Extracted `System` contains `bcm43217.ko` (with a PCI class alias),
+  `B310s-22_43217pa.nvm`, `wifi_poweron_43217.sh`, and Broadcom `wl`/`wlconf`/
+  `eapd` utilities; the kernel also references `wlan_at_reg_bcm43217`. Live PCI
+  enumeration (e.g. `lspci -nn` / `/sys/bus/pci/devices`) is still needed to
+  confirm the part on the running unit **[live]**.
+- External hardware **[live]**: 1 FE RJ45, no USB socket.
 - Admin URL `http://192.168.8.1`; serial/IMEI/MAC recorded only in gitignored
-  `secrets/device-secrets.md`.
+  `secrets/device-secrets.md` **[live]**.
 - LTE reported `NO SERVICE` before any of this work (pre-existing;
-  `ConnectionStatus 902`, `SignalStrength 0`) and stayed that way.
+  `ConnectionStatus 902`, `SignalStrength 0`) and stayed that way **[live]**.
 
 ## Phase 0 — recon and safety net [live]
 
