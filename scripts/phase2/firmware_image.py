@@ -10,6 +10,8 @@ HEADER_FORMAT = "<III8sII16s16s32sHI"
 HEADER_SIZE = struct.calcsize(HEADER_FORMAT)
 PARTITION_MAGIC = 0xA55AAA55
 SIGNATURE_MARKER = 0xFFAAAFFA
+SIGNATURE_WRAPPER_SIZE = 904  # fixed v1.3 version-info block before the signature
+SIGNATURE_WRAPPER_MARKER = b"\xa0\xab\xac\xae"
 
 EXPECTED_KEY_HASH = (
     "778a8d175e602b7b779d9e05c330b5279b0661bf2eed99a20445b366d63dd697"
@@ -237,7 +239,18 @@ def strip_signature_pimage(pimage: bytes) -> bytes:
     info = signature_info(pimage)
     if info is None:
         return pimage
-    return pimage[: -info["sign_length"]]
+    sign_length = info["sign_length"]
+    total_length = sign_length
+    wrapper_end = len(pimage) - sign_length
+    if (
+        wrapper_end >= len(SIGNATURE_WRAPPER_MARKER)
+        and pimage[wrapper_end - len(SIGNATURE_WRAPPER_MARKER) : wrapper_end]
+        == SIGNATURE_WRAPPER_MARKER
+    ):
+        total_length += SIGNATURE_WRAPPER_SIZE
+    if total_length > len(pimage):
+        raise ValueError("signature wrapper extends before start of partition")
+    return pimage[:-total_length]
 
 
 def _partition_name(code: int) -> str:

@@ -269,6 +269,16 @@ class SignatureTests(unittest.TestCase):
         self.assertEqual(info["key_hash"], KEY_HASH)
         self.assertEqual(fi.strip_signature_pimage(signed), base)
 
+    def test_strip_signature_removes_v13_wrapper_header(self):
+        base = b"partition-body"
+        sig = _signed(base, sign_length=80)[len(base) :]
+        wrapper = bytearray(904)
+        wrapper[-4:] = bytes.fromhex("a0abacae")
+        wrapped = base + bytes(wrapper) + sig
+        info = fi.signature_info(wrapped)
+        self.assertEqual(info["sign_length"], 80)
+        self.assertEqual(fi.strip_signature_pimage(wrapped), base)
+
     def test_unsigned_pimage_has_no_signature(self):
         base = b"partition-body"
         self.assertIsNone(fi.signature_info(base))
