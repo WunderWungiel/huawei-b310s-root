@@ -5,9 +5,13 @@ how I got persistent root on my own router **without opening the case**, and
 every script, probe, and note from the process.
 
 **Status: root achieved.** The device now runs a custom-built firmware image
-with root telnet on TCP 23 (hostname `huawei-b310`, Entware/bootstrap toolset
-present). Identity (serial/IMEI/MAC) and NVRAM untouched; a verified stock
-rollback image stays staged.
+with root telnet on TCP 23 (login `root`, kitchen default password
+`changemerightnow` — change it after first login; no SSH daemon ships with
+the image, use ADB or Entware `dropbear` if you need it). Identity
+(serial/IMEI/MAC) and NVRAM untouched; a verified stock rollback image stays
+staged.
+
+**Want to do this to your own B310s-22?** Follow `docs/reproduce.md`.
 
 ## How it works (short version)
 
@@ -36,6 +40,7 @@ rollback image stays staged.
 | Path | Contents |
 | --- | --- |
 | `docs/research.md` | Full research write-up: recon, attack surface, what failed and why |
+| `docs/reproduce.md` | Step-by-step guide: stock B310s-22 to rooted custom firmware |
 | `docs/diagd-protocol.md` | Reverse-engineered `diagd` UDP unlock protocol (HDLC/FCS-16 framing, command table, NVRAM hazards) |
 | `docs/firmware-build.md` | Custom image build pipeline, signing, provenance, offline validation |
 | `docs/flash-and-rollback.md` | Gated flash/rollback runbook + live attempt records |

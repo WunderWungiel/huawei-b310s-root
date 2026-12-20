@@ -9,11 +9,11 @@ backup export. Secrets and raw dumps are written only under gitignored
 ```bash
 uv venv .venv
 uv pip install --python .venv/bin/python huawei-lte-api
-cp secrets/router.env.example secrets/router.env  # then fill locally; never commit
+# create secrets/router.env manually (gitignored, never commit it), then:
 chmod 600 secrets/router.env
 ```
 
-`secrets/router.env` contains:
+`secrets/router.env` must contain:
 
 ```ini
 ROUTER_URL=http://192.168.8.1

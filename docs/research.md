@@ -225,5 +225,6 @@ TCP 23, hostname `huawei-b310`, kitchen toolset present, identity fields
   config backup), `firmware/` (images, tooling, keys), `recon/private/`
   (raw HTTP/UDP dumps), `.venv/`.
 - Note: an early Phase 0 script briefly leaked identifiers into a tracked
-  file and was removed in a fixup commit; old commits still contain it if
-  history is ever pushed. Prefer keeping this repo private.
+  file; that history has since been rewritten with `git filter-repo`
+  (replacement rules built from `secrets/device-secrets.md`), and every
+  commit was re-scanned clean. If you fork from an old copy, re-check.
