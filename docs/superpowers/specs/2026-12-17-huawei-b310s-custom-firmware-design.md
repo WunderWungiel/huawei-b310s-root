@@ -12,7 +12,10 @@
   at the CSRF token layer (`125003`, not retried) 2026-12-17 (see
   `recon/phase1-summary.md`, `recon/phase1-diagd-protocol.md`,
   `recon/phase1c-diagd-probe.md`, `recon/phase1d-diagd-test.md`,
-  `recon/phase1e-traceroute.md`)
+  `recon/phase1e-traceroute.md`); Phase 2 offline custom image build complete
+  2026-12-20 (see `recon/phase2-summary.md`); no live upload, reboot, or flash
+  was performed, and the Phase 3 live-flash gate remains closed pending staged
+  rollback plus fresh owner approval
 - **Owner:** wunderwungiel (personal device, personal use)
 
 ## Intent

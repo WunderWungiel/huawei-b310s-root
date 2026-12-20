@@ -1,7 +1,8 @@
 # Handoff — Huawei B310s-22 custom root project
 
-Date: 2026-12-17. Branch: `main` (see `git log` for latest commit).
-Read this first, then `recon/phase1-summary.md` and the design spec:
+Date: 2026-12-20. Branch: see `git log` for latest commit.
+Read this first, then `recon/phase2-summary.md`, `recon/phase1-summary.md`
+and the design spec:
 `docs/superpowers/specs/2026-12-17-huawei-b310s-custom-firmware-design.md`.
 
 ## Goal and owner preferences
@@ -23,7 +24,7 @@ Read this first, then `recon/phase1-summary.md` and the design spec:
 - Repo: `/home/wunderwungiel/Projects/huawei`
 - Python: use `.venv/bin/python`
 - Test command: `.venv/bin/python -m unittest discover -s tests -v`
-  (currently **51 tests pass**; includes a tracked-file device-identifier scan)
+  (currently **89 tests pass**; includes a tracked-file device-identifier scan)
 - Device: `http://192.168.8.1`, FW `21.333.01.00.264`,
   WebUI `17.100.09.00.03`, reachable.
 - Local secrets/config (gitignored, do not echo into transcripts or commit):
@@ -33,6 +34,30 @@ Read this first, then `recon/phase1-summary.md` and the design spec:
   `.superpowers/`.
 
 ## Current state (completed)
+
+### Phase 2 — custom image build (offline complete)
+
+- Build pipeline, B310s-22 overlay, signing, and offline validation are in
+  `scripts/phase2/` with tests `tests/test_phase2_*.py`; provenance is in
+  `recon/phase2-acquisition.md` and build facts in
+  `recon/phase2-summary.md`.
+- Output (gitignored):
+  `firmware/build/phase2/B310s-22_UPDATE_21.333.01.00.264_MOD.BIN`, size
+  75,614,500 bytes, SHA-256
+  `132d7768e1891499a5639d16c1c45e22a191f0e8fd58fa344f9baad731f358cb`;
+  manifest and `balong_flash -m` log live alongside it.
+- Pipeline: kitchen `v7r11` + tracked B310 overlay -> `System`/`APP`/`WEBUI`
+  cpios; `sign -r` stock `.00` BIN; replace only those three partitions; set
+  all header version strings to `:BV7R11C:21.333.01.00.264`; re-sign with
+  `make_pkg_secure_v1_3` (`-sv 1.3 -i WEBUI:WEBUI_17.100.09.00.03_MRE5`);
+  validate 11-partition set, CRCs, key hash `778A8D17…`, target sizes, and
+  byte-identical non-target partitions after stripping signatures.
+- `balong_flash -m` reports `FW_WEBUI`, signature 3222 bytes, key hash
+  `778A8D17…`, version `21.333.01.00.264`, 11 partitions; built APP cpio
+  contains the restored stock B310 `led` and no `led_hijack`.
+- **Live-flash gate remains closed:** no live upload, reboot, or flash was
+  done in Phase 2. Phase 3 needs a staged stock rollback image/runbook plus
+  fresh explicit owner approval.
 
 ### Phase 1 offline follow-up — `diagd` UDP protocol (RE + two approved probes)
 
@@ -99,10 +124,12 @@ Read this first, then `recon/phase1-summary.md` and the design spec:
   `firmware/unpacked/` (`app/bin/webserver`, `app/bin/device`, `app/bin/diagd`,
   etc.). It is **not** the exact installed `.264` image.
 - Image public-key hash matches leaked key id `778a8d17…`.
-- **Missing for Phase 2:** exact `.264` image, leaked signing private key /
-  `make_pkg_secure_1.3`, built `qhuaweiflash` (Qt GUI cloned, not built), and a
-  B310s-22 overlay for `huawei_balong_modfw_kitchen` (issue #21 warns an empty
-  overlay fail-boots).
+- **Phase 2 prerequisites:** exact `.264` image remains unavailable (generic
+  EU `.00` fallback used); leaked signing keypair / `make_pkg_secure_1.3`
+  acquired under gitignored `firmware/`, `qhuaweiflash` built locally, and the
+  B310s-22 kitchen overlay plus offline build pipeline are tracked under
+  `scripts/phase2/` (see `recon/phase2-summary.md`,
+  `recon/phase2-acquisition.md`).
 - Details: `recon/phase0-summary.md`, `recon/phase0-*.md`,
   `scripts/phase0/`.
 
@@ -160,11 +187,11 @@ ports remain closed.
 
 ## Next steps
 
-No live action is pending. **Recommended next work: Phase 2 custom image
-build** — acquire the leaked signing keypair / `make_pkg_secure_1.3`, build
-`qhuaweiflash`, add a non-empty B310s-22 overlay for `huawei_balong_modfw_kitchen`
-(issue #21 warns empty overlay fail-boots), stage the generic `.00` image as
-rollback, then verify WebUI/multicast flashing.
+**Recommended next work: Phase 3 live flash (gated)** — stage the generic
+`.00` stock BIN as rollback and write the WebUI-local-update / Ethernet-
+multicast runbook, then obtain **fresh explicit owner approval** before any
+live upload, reboot, or flash. No live action is authorized or pending
+without that approval.
 
 Optional Phase 1 follow-ups (all need **fresh owner approval** before any live
 packet/mutating request; listed in likely-value order):
