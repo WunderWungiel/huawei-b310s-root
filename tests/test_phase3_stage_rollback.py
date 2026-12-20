@@ -1,9 +1,14 @@
 import hashlib
+import json
+import os
+import re
+import shutil
 import struct
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "phase2"))
@@ -269,46 +274,149 @@ REAL_INPUTS = (
 
 @unittest.skipUnless(REAL_INPUTS, "real Phase 3 staging inputs not present")
 class RealStagingTests(unittest.TestCase):
-    def test_stage_and_verify_real_rollback(self):
-        with tempfile.TemporaryDirectory() as tempdir:
-            stage_dir = Path(tempdir)
-            manifest = sc.stage_rollback(stage_dir)
+    @classmethod
+    def setUpClass(cls):
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls._root = Path(cls._tmp.name)
+        cls._base_stage = cls._root / "base-stage"
+        cls._base_manifest = sc.stage_rollback(cls._base_stage)
 
-            stock_copy = stage_dir / sc.STOCK_COPY_FILENAME
-            rollback_path = stage_dir / sc.ROLLBACK_FILENAME
-            self.assertEqual(
-                hashlib.sha256(stock_copy.read_bytes()).hexdigest(),
-                "e4a2b4710f577e7cb7e5dc8a945147fe93a480936ca44a1b6239f1616e0fa299",
-            )
-            rollback_data = rollback_path.read_bytes()
-            rollback_image = fi.parse_firmware(rollback_data)
-            fi.validate_image(
-                rollback_image,
-                sc.ROLLBACK_VERSION_HEADER,
-                fi.EXPECTED_KEY_HASH,
-                signed=True,
-            )
-            stock_image = fi.parse_firmware(stock_copy.read_bytes())
-            sc.verify_rollback_payloads(stock_image, rollback_image)
-            sc.validate_stage_manifest(manifest)
-            self.assertEqual(
-                manifest["custom_flash"]["sha256"],
-                "132d7768e1891499a5639d16c1c45e22a191f0e8fd58fa344f9baad731f358cb",
-            )
-            self.assertEqual(
-                manifest["rollback_264"]["sha256"],
-                hashlib.sha256(rollback_data).hexdigest(),
-            )
-            self.assertFalse(
-                [
-                    path.name
-                    for path in stage_dir.iterdir()
-                    if path.name.startswith(".tmp")
-                ]
-            )
-            self.assertTrue((stage_dir / sc.MANIFEST_FILENAME).is_file())
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def _stage_copy(self):
+        dest = Path(tempfile.mkdtemp(prefix="case-", dir=self._root))
+        dest.rmdir()
+        shutil.copytree(self._base_stage, dest, copy_function=os.link)
+        self.addCleanup(shutil.rmtree, dest)
+        return dest
+
+    def _replace_file(self, path, data):
+        path.unlink()
+        path.write_bytes(data)
+
+    def _assert_no_publish_temp_leftovers(self, stage_dir):
+        prefixes = (
+            f".{stage_dir.name}.tmp-",
+            f".{stage_dir.name}.old-",
+        )
+        leftovers = [
+            path.name
+            for path in stage_dir.parent.iterdir()
+            if path.name.startswith(prefixes)
+        ]
+        self.assertEqual(leftovers, [])
+
+    def test_stage_and_verify_real_rollback(self):
+        stage_dir = self._stage_copy()
+        manifest = json.loads((stage_dir / sc.MANIFEST_FILENAME).read_text())
+
+        stock_copy = stage_dir / sc.STOCK_COPY_FILENAME
+        rollback_path = stage_dir / sc.ROLLBACK_FILENAME
+        self.assertEqual(
+            hashlib.sha256(stock_copy.read_bytes()).hexdigest(),
+            "e4a2b4710f577e7cb7e5dc8a945147fe93a480936ca44a1b6239f1616e0fa299",
+        )
+        rollback_data = rollback_path.read_bytes()
+        rollback_image = fi.parse_firmware(rollback_data)
+        fi.validate_image(
+            rollback_image,
+            sc.ROLLBACK_VERSION_HEADER,
+            fi.EXPECTED_KEY_HASH,
+            signed=True,
+        )
+        stock_image = fi.parse_firmware(stock_copy.read_bytes())
+        sc.verify_rollback_payloads(stock_image, rollback_image)
+        sc.validate_stage_manifest(manifest)
+        self.assertEqual(
+            manifest["custom_flash"]["sha256"],
+            "132d7768e1891499a5639d16c1c45e22a191f0e8fd58fa344f9baad731f358cb",
+        )
+        self.assertEqual(
+            manifest["rollback_264"]["sha256"],
+            hashlib.sha256(rollback_data).hexdigest(),
+        )
+        self.assertEqual(manifest, self._base_manifest)
+        self.assertFalse(
+            [
+                path.name
+                for path in stage_dir.iterdir()
+                if path.name.startswith(".tmp")
+            ]
+        )
+        self.assertTrue((stage_dir / sc.MANIFEST_FILENAME).is_file())
+        sc.verify_stage(stage_dir)
+        self.assertEqual(
+            sc.main(["--verify", "--stage-dir", str(stage_dir)]), 0
+        )
+
+    def test_verify_rejects_manifest_partition_metadata_mismatch(self):
+        stage_dir = self._stage_copy()
+        manifest_path = stage_dir / sc.MANIFEST_FILENAME
+        manifest = json.loads(manifest_path.read_text())
+        system_index = list(fi.ALLOWED_CODES).index(0x590000)
+        manifest["partitions"][system_index]["size"] += 1
+        self._replace_file(
+            manifest_path,
+            (json.dumps(manifest, indent=2) + "\n").encode(),
+        )
+        with self.assertRaises(ValueError):
             sc.verify_stage(stage_dir)
-            self.assertEqual(sc.main(["--verify", "--stage-dir", str(stage_dir)]), 0)
+
+    def test_verify_rejects_log_partition_metadata_mismatch(self):
+        stage_dir = self._stage_copy()
+        manifest = json.loads((stage_dir / sc.MANIFEST_FILENAME).read_text())
+        stock_log_path = stage_dir / manifest["stock_original"]["balongflash_log"]
+        text = stock_log_path.read_text()
+        match = re.search(
+            r"(?m)^\s*08\s+[0-9a-f]{8}\s+(\d+)\s+System\s*$", text
+        )
+        self.assertIsNotNone(match)
+        bad_text = (
+            text[: match.start(1)]
+            + str(int(match.group(1)) + 1)
+            + text[match.end(1) :]
+        )
+        self._replace_file(stock_log_path, bad_text.encode())
+        with self.assertRaises(ValueError):
+            sc.verify_stage(stage_dir)
+
+    def test_failed_signing_preserves_previous_verified_stage(self):
+        stage_dir = self._stage_copy()
+        before_manifest = (stage_dir / sc.MANIFEST_FILENAME).read_bytes()
+        before_files = sorted(path.name for path in stage_dir.iterdir())
+        with mock.patch.object(
+            sc, "_run", side_effect=RuntimeError("injected signing failure")
+        ):
+            with self.assertRaises(RuntimeError):
+                sc.stage_rollback(stage_dir)
+        self.assertEqual(
+            (stage_dir / sc.MANIFEST_FILENAME).read_bytes(), before_manifest
+        )
+        self.assertEqual(
+            sorted(path.name for path in stage_dir.iterdir()), before_files
+        )
+        self._assert_no_publish_temp_leftovers(stage_dir)
+        sc.verify_stage(stage_dir)
+
+    def test_failed_balong_map_preserves_previous_verified_stage(self):
+        stage_dir = self._stage_copy()
+        before_manifest = (stage_dir / sc.MANIFEST_FILENAME).read_bytes()
+        before_files = sorted(path.name for path in stage_dir.iterdir())
+        with mock.patch.object(
+            sc, "run_balong_map", side_effect=RuntimeError("injected map failure")
+        ):
+            with self.assertRaises(RuntimeError):
+                sc.stage_rollback(stage_dir)
+        self.assertEqual(
+            (stage_dir / sc.MANIFEST_FILENAME).read_bytes(), before_manifest
+        )
+        self.assertEqual(
+            sorted(path.name for path in stage_dir.iterdir()), before_files
+        )
+        self._assert_no_publish_temp_leftovers(stage_dir)
+        sc.verify_stage(stage_dir)
 
 
 if __name__ == "__main__":

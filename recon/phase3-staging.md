@@ -65,8 +65,11 @@ contains no network clients; no auto-uploading script was created.
    rollback partition payloads are byte-identical to stock after
    `strip_signature_pimage` (only header version/signature changed).
 5. `verify_stage`/`--verify` re-checks the manifest, custom/stock/rollback
-   hashes and sizes, all parsed images, payload equivalence, and both logs
-   without regenerating files.
+   hashes and sizes, all parsed images, payload equivalence, manifest/log
+   partition metadata against the parsed images, and both logs without
+   regenerating files. Staging builds in a temporary sibling directory and
+   publishes only after every check succeeds, preserving the previous
+   verified stage on failure.
 
 ## `balong_flash -m` facts
 
@@ -89,9 +92,9 @@ contains no network clients; no auto-uploading script was created.
   `cur_path=OU:<filename>`, `uploadfile`; `check-notifications`
   `OnlineUpdateStatus` status table; Ethernet multicast `WPS`/`192.168.8.100`
   fallback; post-flash checks; stop conditions; explicit approval gate).
-- New tests: `tests/test_phase3_stage_rollback.py` (12 tests) and
+- New tests: `tests/test_phase3_stage_rollback.py` (16 tests) and
   `tests/test_phase3_runbook.py` (10 tests).
-- Full suite: `.venv/bin/python -m unittest discover -s tests -v` -> **117
+- Full suite: `.venv/bin/python -m unittest discover -s tests -v` -> **121
   tests pass**, including the tracked-file identifier scan.
 
 ## Open live-flash gate

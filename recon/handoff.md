@@ -24,7 +24,7 @@ and the design spec:
 - Repo: `/home/wunderwungiel/Projects/huawei`
 - Python: use `.venv/bin/python`
 - Test command: `.venv/bin/python -m unittest discover -s tests -v`
-  (currently **117 tests pass**; includes a tracked-file device-identifier scan)
+  (currently **121 tests pass**; includes a tracked-file device-identifier scan)
 - Device: `http://192.168.8.1`, FW `21.333.01.00.264`,
   WebUI `17.100.09.00.03`, reachable.
 - Local secrets/config (gitignored, do not echo into transcripts or commit):

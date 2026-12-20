@@ -6,9 +6,12 @@ import argparse
 import datetime
 import hashlib
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,6 +60,21 @@ ROLLBACK_LOG_FILENAME = (
 MANIFEST_FILENAME = "manifest.json"
 
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
+_LOG_PARTITION_RE = re.compile(
+    r"(?m)^\s*(\d{2})\s+[0-9a-f]{8}\s+(\d+)\s+(\S+)\s*$"
+)
+
+
+def _partition_metadata(image: fi.FirmwareImage) -> list[dict]:
+    return [
+        {
+            "index": index,
+            "code": f"0x{part.header.code:06x}",
+            "name": fi.PART_NAMES[part.header.code],
+            "size": part.header.psize,
+        }
+        for index, part in enumerate(image.partitions)
+    ]
 
 
 def _run(args: list) -> subprocess.CompletedProcess:
@@ -77,7 +95,11 @@ def _run(args: list) -> subprocess.CompletedProcess:
     return proc
 
 
-def _verify_balong_log(log_bytes: bytes, expected_version: str) -> None:
+def _verify_balong_log(
+    log_bytes: bytes,
+    expected_version: str,
+    expected_partitions: list[dict] | None = None,
+) -> None:
     text = log_bytes.decode("utf-8", errors="replace")
     if "FW_WEBUI" not in text:
         raise ValueError("balong_flash output missing FW_WEBUI")
@@ -87,12 +109,22 @@ def _verify_balong_log(log_bytes: bytes, expected_version: str) -> None:
         )
     if fi.EXPECTED_KEY_HASH.upper() not in text.upper():
         raise ValueError("balong_flash output missing expected key hash")
-    partition_lines = re.findall(r"(?m)^\s*(\d{2})\s+[0-9a-f]{8}\s+", text)
+    partition_lines = _LOG_PARTITION_RE.findall(text)
     if len(partition_lines) != len(fi.ALLOWED_CODES):
         raise ValueError(
             f"balong_flash output lists {len(partition_lines)} partitions, "
             f"expected {len(fi.ALLOWED_CODES)}"
         )
+    if expected_partitions is not None:
+        expected = [
+            (f"{entry['index']:02d}", str(entry["size"]), entry["name"])
+            for entry in expected_partitions
+        ]
+        actual = [(match[0], match[1], match[2]) for match in partition_lines]
+        if actual != expected:
+            raise ValueError(
+                "balong_flash output partition metadata does not match image"
+            )
 
 
 def run_balong_map(bin_path: Path, expected_version: str) -> bytes:
@@ -281,6 +313,29 @@ def _sha256_file(path: Path) -> tuple[str, int]:
     return hashlib.sha256(data).hexdigest(), len(data)
 
 
+def _publish_stage(work_dir: Path, stage_dir: Path) -> None:
+    parent = stage_dir.parent
+    backup_dir = None
+    if stage_dir.exists():
+        backup_dir = Path(
+            tempfile.mkdtemp(prefix=f".{stage_dir.name}.old-", dir=parent)
+        )
+        backup_dir.rmdir()
+        os.replace(stage_dir, backup_dir)
+    try:
+        os.replace(work_dir, stage_dir)
+    except Exception:
+        if (
+            backup_dir is not None
+            and backup_dir.exists()
+            and not stage_dir.exists()
+        ):
+            os.replace(backup_dir, stage_dir)
+        raise
+    if backup_dir is not None and backup_dir.exists():
+        shutil.rmtree(backup_dir)
+
+
 def stage_rollback(stage_dir: Path = STAGE_DIR) -> dict:
     stage_dir = Path(stage_dir)
     _require_inputs()
@@ -312,118 +367,119 @@ def stage_rollback(stage_dir: Path = STAGE_DIR) -> dict:
         stock_image, STOCK_VERSION_HEADER, fi.EXPECTED_KEY_HASH, signed=True
     )
 
-    stage_dir.mkdir(parents=True, exist_ok=True)
-    stock_copy_path = stage_dir / STOCK_COPY_FILENAME
-    rollback_path = stage_dir / ROLLBACK_FILENAME
-    manifest_path = stage_dir / MANIFEST_FILENAME
-    stock_log_path = stage_dir / STOCK_LOG_FILENAME
-    rollback_log_path = stage_dir / ROLLBACK_LOG_FILENAME
-    for stale in (
-        stock_copy_path,
-        rollback_path,
-        manifest_path,
-        stock_log_path,
-        rollback_log_path,
-    ):
-        if stale.exists():
-            stale.unlink()
-
-    stock_copy_path.write_bytes(stock_data)
-
-    unsigned_stock_path = stage_dir / ".tmp_stock_unsigned.BIN"
-    unsigned_rollback_path = stage_dir / ".tmp_rollback_unsigned.BIN"
+    stage_dir.parent.mkdir(parents=True, exist_ok=True)
+    work_dir = Path(
+        tempfile.mkdtemp(prefix=f".{stage_dir.name}.tmp-", dir=stage_dir.parent)
+    )
     try:
-        _run([SIGN_BIN, "-r", STOCK_BIN, unsigned_stock_path])
-        unsigned_stock = fi.parse_firmware(unsigned_stock_path.read_bytes())
-        fi.validate_image(
-            unsigned_stock,
-            STOCK_VERSION_HEADER,
-            fi.EXPECTED_KEY_HASH,
-            signed=False,
-        )
+        stock_copy_path = work_dir / STOCK_COPY_FILENAME
+        rollback_path = work_dir / ROLLBACK_FILENAME
+        manifest_path = work_dir / MANIFEST_FILENAME
+        stock_log_path = work_dir / STOCK_LOG_FILENAME
+        rollback_log_path = work_dir / ROLLBACK_LOG_FILENAME
+        stock_copy_path.write_bytes(stock_data)
 
-        modified = fi.set_firmware_version(
-            unsigned_stock, ROLLBACK_VERSION_HEADER
-        )
+        unsigned_stock_path = work_dir / ".tmp_stock_unsigned.BIN"
+        unsigned_rollback_path = work_dir / ".tmp_rollback_unsigned.BIN"
+        try:
+            _run([SIGN_BIN, "-r", STOCK_BIN, unsigned_stock_path])
+            unsigned_stock = fi.parse_firmware(unsigned_stock_path.read_bytes())
+            fi.validate_image(
+                unsigned_stock,
+                STOCK_VERSION_HEADER,
+                fi.EXPECTED_KEY_HASH,
+                signed=False,
+            )
+
+            modified = fi.set_firmware_version(
+                unsigned_stock, ROLLBACK_VERSION_HEADER
+            )
+            fi.validate_image(
+                modified,
+                ROLLBACK_VERSION_HEADER,
+                fi.EXPECTED_KEY_HASH,
+                signed=False,
+            )
+            unsigned_rollback_path.write_bytes(fi.serialize_firmware(modified))
+
+            webui_version = bf.parse_webui_version(WEBUI_VERSION_XML.read_text())
+            _run(
+                [SIGN_BIN]
+                + bf.signing_args(
+                    unsigned_rollback_path,
+                    rollback_path,
+                    PRIVATE_KEY,
+                    PUBLIC_KEY,
+                    webui_version,
+                )
+            )
+        finally:
+            for temp_path in (unsigned_stock_path, unsigned_rollback_path):
+                if temp_path.exists():
+                    temp_path.unlink()
+
+        rollback_data = rollback_path.read_bytes()
+        rollback_image = fi.parse_firmware(rollback_data)
         fi.validate_image(
-            modified,
+            rollback_image,
             ROLLBACK_VERSION_HEADER,
             fi.EXPECTED_KEY_HASH,
-            signed=False,
+            signed=True,
         )
-        unsigned_rollback_path.write_bytes(fi.serialize_firmware(modified))
+        verify_rollback_payloads(stock_image, rollback_image)
 
-        webui_version = bf.parse_webui_version(WEBUI_VERSION_XML.read_text())
-        _run(
-            [SIGN_BIN]
-            + bf.signing_args(
-                unsigned_rollback_path,
-                rollback_path,
-                PRIVATE_KEY,
-                PUBLIC_KEY,
-                webui_version,
-            )
+        stock_log = run_balong_map(stock_copy_path, STOCK_VERSION_SHORT)
+        rollback_log = run_balong_map(rollback_path, ROLLBACK_VERSION_SHORT)
+        _verify_balong_log(
+            stock_log,
+            STOCK_VERSION_SHORT,
+            _partition_metadata(stock_image),
         )
+        _verify_balong_log(
+            rollback_log,
+            ROLLBACK_VERSION_SHORT,
+            _partition_metadata(rollback_image),
+        )
+        stock_log_path.write_bytes(stock_log)
+        rollback_log_path.write_bytes(rollback_log)
+
+        manifest = {
+            "schema": 1,
+            "date": datetime.date.today().isoformat(),
+            "key_hash": fi.EXPECTED_KEY_HASH,
+            "custom_flash": {
+                "path": CUSTOM_BIN.relative_to(ROOT).as_posix(),
+                "sha256": custom_sha256,
+                "size": len(custom_data),
+                "version": ROLLBACK_VERSION_SHORT,
+                "version_header": ROLLBACK_VERSION_HEADER,
+            },
+            "stock_original": {
+                "filename": STOCK_COPY_FILENAME,
+                "sha256": stock_sha256,
+                "size": len(stock_data),
+                "version": STOCK_VERSION_SHORT,
+                "version_header": STOCK_VERSION_HEADER,
+                "balongflash_log": STOCK_LOG_FILENAME,
+            },
+            "rollback_264": {
+                "filename": ROLLBACK_FILENAME,
+                "sha256": hashlib.sha256(rollback_data).hexdigest(),
+                "size": len(rollback_data),
+                "version": ROLLBACK_VERSION_SHORT,
+                "version_header": ROLLBACK_VERSION_HEADER,
+                "balongflash_log": ROLLBACK_LOG_FILENAME,
+            },
+            "partitions": _partition_metadata(rollback_image),
+        }
+        validate_stage_manifest(manifest)
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+        _publish_stage(work_dir, stage_dir)
+        work_dir = None
+        return manifest
     finally:
-        for temp_path in (unsigned_stock_path, unsigned_rollback_path):
-            if temp_path.exists():
-                temp_path.unlink()
-
-    rollback_data = rollback_path.read_bytes()
-    rollback_image = fi.parse_firmware(rollback_data)
-    fi.validate_image(
-        rollback_image,
-        ROLLBACK_VERSION_HEADER,
-        fi.EXPECTED_KEY_HASH,
-        signed=True,
-    )
-    verify_rollback_payloads(stock_image, rollback_image)
-
-    stock_log = run_balong_map(stock_copy_path, STOCK_VERSION_SHORT)
-    rollback_log = run_balong_map(rollback_path, ROLLBACK_VERSION_SHORT)
-    stock_log_path.write_bytes(stock_log)
-    rollback_log_path.write_bytes(rollback_log)
-
-    manifest = {
-        "schema": 1,
-        "date": datetime.date.today().isoformat(),
-        "key_hash": fi.EXPECTED_KEY_HASH,
-        "custom_flash": {
-            "path": CUSTOM_BIN.relative_to(ROOT).as_posix(),
-            "sha256": custom_sha256,
-            "size": len(custom_data),
-            "version": ROLLBACK_VERSION_SHORT,
-            "version_header": ROLLBACK_VERSION_HEADER,
-        },
-        "stock_original": {
-            "filename": STOCK_COPY_FILENAME,
-            "sha256": stock_sha256,
-            "size": len(stock_data),
-            "version": STOCK_VERSION_SHORT,
-            "version_header": STOCK_VERSION_HEADER,
-            "balongflash_log": STOCK_LOG_FILENAME,
-        },
-        "rollback_264": {
-            "filename": ROLLBACK_FILENAME,
-            "sha256": hashlib.sha256(rollback_data).hexdigest(),
-            "size": len(rollback_data),
-            "version": ROLLBACK_VERSION_SHORT,
-            "version_header": ROLLBACK_VERSION_HEADER,
-            "balongflash_log": ROLLBACK_LOG_FILENAME,
-        },
-        "partitions": [
-            {
-                "index": index,
-                "code": f"0x{part.header.code:06x}",
-                "name": fi.PART_NAMES[part.header.code],
-                "size": part.header.psize,
-            }
-            for index, part in enumerate(rollback_image.partitions)
-        ],
-    }
-    validate_stage_manifest(manifest)
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
-    return manifest
+        if work_dir is not None and work_dir.exists():
+            shutil.rmtree(work_dir)
 
 
 def _read_staged_image(
@@ -496,15 +552,28 @@ def verify_stage(stage_dir: Path = STAGE_DIR) -> None:
         signed=True,
     )
     verify_rollback_payloads(stock_image, rollback_image)
+    rollback_partitions = _partition_metadata(rollback_image)
+    if manifest["partitions"] != rollback_partitions:
+        raise ValueError("manifest partition metadata does not match image")
 
-    for entry, expected_version in (
-        (stock_entry, STOCK_VERSION_SHORT),
-        (rollback_entry, ROLLBACK_VERSION_SHORT),
+    for entry, expected_version, expected_partitions in (
+        (
+            stock_entry,
+            STOCK_VERSION_SHORT,
+            _partition_metadata(stock_image),
+        ),
+        (
+            rollback_entry,
+            ROLLBACK_VERSION_SHORT,
+            rollback_partitions,
+        ),
     ):
         log_path = stage_dir / entry["balongflash_log"]
         if not log_path.is_file():
             raise ValueError(f"balong_flash log is missing: {log_path}")
-        _verify_balong_log(log_path.read_bytes(), expected_version)
+        _verify_balong_log(
+            log_path.read_bytes(), expected_version, expected_partitions
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
