@@ -17,9 +17,11 @@
   `recon/phase1c-diagd-probe.md`, `recon/phase1d-diagd-test.md`,
   `recon/phase1f-diagd-reachability.md`, `recon/phase1e-traceroute.md`);
   Phase 2 offline custom image build complete 2026-12-20 (see
-  `recon/phase2-summary.md`); no live upload, reboot, or flash was performed,
-  and the Phase 3 live-flash gate remains closed pending staged rollback plus
-  fresh owner approval
+  `recon/phase2-summary.md`); Phase 3 offline rollback staging and runbook
+  complete 2026-12-20 (see `recon/phase3-staging.md`,
+  `recon/phase3-runbook.md`); no live upload, reboot, or flash was performed,
+  and the Phase 3 live-flash gate remains closed pending fresh explicit owner
+  approval
 - **Owner:** wunderwungiel (personal device, personal use)
 
 ## Intent

@@ -24,7 +24,7 @@ and the design spec:
 - Repo: `/home/wunderwungiel/Projects/huawei`
 - Python: use `.venv/bin/python`
 - Test command: `.venv/bin/python -m unittest discover -s tests -v`
-  (currently **95 tests pass**; includes a tracked-file device-identifier scan)
+  (currently **117 tests pass**; includes a tracked-file device-identifier scan)
 - Device: `http://192.168.8.1`, FW `21.333.01.00.264`,
   WebUI `17.100.09.00.03`, reachable.
 - Local secrets/config (gitignored, do not echo into transcripts or commit):
@@ -34,6 +34,27 @@ and the design spec:
   `.superpowers/`.
 
 ## Current state (completed)
+
+### Phase 3 — gated live flash prep (offline complete, live gate closed)
+
+- Offline rollback staging and the flash/rollback runbook are complete:
+  `scripts/phase3/stage_rollback.py` (tests
+  `tests/test_phase3_stage_rollback.py`), `recon/phase3-runbook.md` (tests
+  `tests/test_phase3_runbook.py`), and `recon/phase3-staging.md`.
+- Staged gitignored rollback artifacts under `firmware/rollback/phase3/`:
+  preserved stock `.00` copy `B310s-22_UPDATE_21.333.01.00.00.BIN` (70,731,220
+  bytes, SHA-256 `e4a2b471…a299`); preferred `.264`-versioned stock rollback
+  `B310s-22_UPDATE_21.333.01.00.264_ROLLBACK.BIN` (70,731,220 bytes, SHA-256
+  `00b63ee0…c327f5`, key hash `778a8d17…`); `manifest.json` and both
+  `balong_flash -m` logs (`FW_WEBUI`, 11 partitions, versions `.00`/`.264`).
+  Derivation changes only header version/signature; all 11 rollback partition
+  payloads are byte-identical to stock after signature stripping.
+- Offline verification command:
+  `.venv/bin/python scripts/phase3/stage_rollback.py --verify` -> PASS.
+- **Live-flash gate remains closed:** no live upload, reboot, flash, restore,
+  or NVRAM write was performed. The exact next action is to **ask the owner**
+  for fresh explicit owner approval per attempt/session using the runbook's
+  approval request template.
 
 ### Phase 2 — custom image build (offline complete)
 
@@ -202,11 +223,14 @@ remain closed.
 
 ## Next steps
 
-**Recommended next work: Phase 3 live flash (gated)** — stage the generic
-`.00` stock BIN as rollback and write the WebUI-local-update / Ethernet-
-multicast runbook, then obtain **fresh explicit owner approval** before any
-live upload, reboot, or flash. No live action is authorized or pending
-without that approval.
+**Next action: ask the owner (Phase 3 live flash gate)** — Phase 3 offline
+prep is complete (staged rollback artifacts, `recon/phase3-runbook.md`,
+`recon/phase3-staging.md`). Present the runbook's exact upload request
+summary, custom BIN SHA-256, rollback path, post-flash checks, and stop
+conditions, then **STOP** and obtain **fresh explicit owner approval in that
+session** before any live upload, reboot, or flash. No live action is
+authorized or pending without that approval. If both soft routes fail, stop
+and ask the owner; no hardware route without fresh approval.
 
 Phase 1 follow-ups are complete/stalled:
 
