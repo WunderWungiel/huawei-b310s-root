@@ -7,15 +7,19 @@
   failed 2026-12-17; `diagd` UDP protocol reverse-engineered offline 2026-12-17
   and one approved invalid-password UDP probe got no response 2026-12-17; a
   second approved type `0x45` (`TEST`) UDP probe also got no response 2026-12-17;
-  controlled `api/diagnosis/traceroute` test accepted benign `127.0.0.1` (HTTP
-  200 `<response>OK</response>`) while its single injection canary was rejected
-  at the CSRF token layer (`125003`, not retried) 2026-12-17 (see
+  a connected-UDP type `0x45` reachability probe timed out with no ICMP
+  port-unreachable 2026-12-20; controlled `api/diagnosis/traceroute` test
+  accepted benign `127.0.0.1` (HTTP 200 `<response>OK</response>`) while its
+  injection canary was rejected at the CSRF token layer (`125003`) on 2026-12-17
+  and, on a 2026-12-20 retry with token rotation, returned `100005`
+  (`ERROR_FORMAT_ERROR`) with no new trace run (see
   `recon/phase1-summary.md`, `recon/phase1-diagd-protocol.md`,
   `recon/phase1c-diagd-probe.md`, `recon/phase1d-diagd-test.md`,
-  `recon/phase1e-traceroute.md`); Phase 2 offline custom image build complete
-  2026-12-20 (see `recon/phase2-summary.md`); no live upload, reboot, or flash
-  was performed, and the Phase 3 live-flash gate remains closed pending staged
-  rollback plus fresh owner approval
+  `recon/phase1f-diagd-reachability.md`, `recon/phase1e-traceroute.md`);
+  Phase 2 offline custom image build complete 2026-12-20 (see
+  `recon/phase2-summary.md`); no live upload, reboot, or flash was performed,
+  and the Phase 3 live-flash gate remains closed pending staged rollback plus
+  fresh owner approval
 - **Owner:** wunderwungiel (personal device, personal use)
 
 ## Intent
@@ -118,16 +122,19 @@ Balong modding community, **[TODO]** to verify in Phase 0/1 before relying on it
   reachable and ports stayed closed (`recon/phase1c-diagd-probe.md`). A
   follow-up owner-approved type `0x45` (`TEST`) UDP probe also got **no
   response in 3 s** with the same reachable/closed-port state
-  (`recon/phase1d-diagd-test.md`). Offline `.00` decompilation confirmed the
+  (`recon/phase1d-diagd-test.md`). An owner-approved connected-UDP type `0x45`
+  reachability probe on 2026-12-20 also timed out with no UDP response and no
+  ICMP port-unreachable, HTTP reachable and ports closed
+  (`recon/phase1f-diagd-reachability.md`). Offline `.00` decompilation confirmed the
   `traceroute` handler shares the strict server-side target allowlist; the
   owner-approved live `api/diagnosis/traceroute` test accepted benign
   `127.0.0.1` (HTTP 200 `<response>OK</response>`, result detail
   `traceroute: can't find interface`) while the single injection canary was
-  rejected with `125003` (wrong session token due stale raw-POST token, not
-  validation) and was not retried; script fixed to rotate token headers
-  (`recon/phase1e-traceroute.md`). Remaining: optional fresh-approval
-  connected-UDP port-1280 check or refreshed-token canary, or Phase 2 custom
-  image build.
+  rejected with `125003` on 2026-12-17 (wrong session token due stale raw-POST
+  token, not validation); a 2026-12-20 retry with token rotation returned
+  `100005` (`ERROR_FORMAT_ERROR`) with no new trace run, closing that lead
+  (`recon/phase1e-traceroute.md`). Exact `.264` image remains unavailable, so
+  `diagd` is stalled; next is Phase 3 gated live flash.
 
 ## Approaches
 

@@ -20,15 +20,19 @@ got **no response within 3 s**; ports `22`/`23`/`5555`/`8023` stayed closed and
 the device stayed reachable (`recon/phase1c-diagd-probe.md`). A follow-up
 owner-approved single type `0x45` (`TEST`, no password/AT/NV path) UDP probe
 also got **no response within 3 s** with the same reachable/closed-port state
-(`recon/phase1d-diagd-test.md`). Offline `.00` `device` decompilation confirmed
-the `traceroute` handler shares the strict server-side target allowlist
-(`recon/phase1e-traceroute.md`). The owner-approved controlled live
-`api/diagnosis/traceroute` probe accepted benign `127.0.0.1` (HTTP 200
-`<response>OK</response>`; result detail `traceroute: can't find interface`),
-while the single injection canary `127.0.0.1;id` was rejected with error
-`125003` (wrong session token due stale raw-POST token, not validation) and was
-not retried; the script is fixed for future token rotation. Further live
-probes or Phase 2 need separate owner approval.
+(`recon/phase1d-diagd-test.md`). A connected-UDP type `0x45` reachability
+probe (2026-12-20) also timed out with no ICMP port-unreachable, response,
+or state change (`recon/phase1f-diagd-reachability.md`). Offline `.00` `device`
+decompilation confirmed the `traceroute` handler shares the strict server-side
+target allowlist (`recon/phase1e-traceroute.md`). The owner-approved controlled
+live `api/diagnosis/traceroute` probe accepted benign `127.0.0.1` (HTTP 200
+`<response>OK</response>`; result detail `traceroute: can't find interface`).
+A refreshed-token retry on 2026-12-20 sent the injection canary
+`127.0.0.1;id`; it returned HTTP 200 API error `100005`
+(`ERROR_FORMAT_ERROR`), no new trace ran, and HTTP stayed reachable — the
+canary was rejected by endpoint validation, consistent with the offline
+allowlist, so the traceroute lead is closed. Further live probes or Phase 2
+need separate owner approval.
 
 ## Completed
 
@@ -79,7 +83,18 @@ probes or Phase 2 need separate owner approval.
    interface`); only canary `127.0.0.1;id` sent afterward got error `125003`
    (wrong session token, stale raw-POST token, not validation), not retried;
    script fixed to rotate response token headers. Follow-up read-only GET
-   returned HTTP 200. Raw responses gitignored under `recon/private/phase1e/`.
+   returned HTTP 200. On 2026-12-20 the script was rerun once with token
+   rotation: benign accepted again, canary `127.0.0.1;id` returned HTTP 200
+   API error `100005` (`ERROR_FORMAT_ERROR`), no new trace ran, HTTP stayed
+   reachable. Raw responses gitignored under `recon/private/phase1e/`.
+8. **Phase 1f `diagd` connected-UDP reachability probe**
+   (`recon/phase1f-diagd-reachability.md`,
+   `scripts/phase1/probe_diagd_reachability.py`,
+   `tests/test_phase1_diagd_reachability.py`): owner-approved one connected-UDP
+   type `0x45` (`TEST`) frame to port 1280; outcome timeout (no UDP response,
+   no ICMP port-unreachable), HTTP reachable before/after, TCP
+   `22`/`23`/`5555`/`8023` closed before/after. Raw output gitignored under
+   `recon/private/phase1f/`.
 
 ## Key findings
 
@@ -149,14 +164,14 @@ gitignored under `recon/private/phase1c/`.
 
 ### Remaining probes requiring separate owner approval
 
-1. `diagd` follow-up: Phase 1c type `0x40` unlock and Phase 1d type `0x45`
-   (`TEST`) both got no UDP response from port 1280. Remaining options are a
-   connected-UDP/ICMP port-1280 reachability check (still sends one packet), or
-   obtaining the exact `.264` binary for comparison; otherwise stop pursuing
-   `diagd`.
-2. Optional one more traceroute injection canary with the fixed token-rotation
-   script (fresh approval required because the first canary was rejected at the
-   CSRF token layer). Otherwise treat the traceroute lead as low-value.
+1. `diagd` follow-up: Phase 1c type `0x40` unlock, Phase 1d type `0x45`
+   (`TEST`), and Phase 1f connected-UDP type `0x45` all got no UDP response
+   (and Phase 1f saw no ICMP port-unreachable). The exact `.264` binary is
+   unavailable for comparison, so this lead is stalled; no further `diagd`
+   live probe is proposed without a new idea or unsafe-to-assume change.
+2. Traceroute canary retry is **done** (2026-12-20): rejected with
+   `100005` (`ERROR_FORMAT_ERROR`), no new trace run, no injection evidence.
+   The traceroute lead is now closed/low-value.
 
 If the owner prefers not to mutate stock state: skip to **Phase 2 (custom
 image build)** instead — needs the leaked signing keypair, `qhuaweiflash`, a
@@ -165,10 +180,10 @@ staging the generic `.00` image as rollback.
 
 ## Verification
 
-- Phase 1 scripts and tests committed; raw data and firmware remain gitignored.
-- Offline `diagd` protocol framing/request tests, Phase 1c/1d probe safety
+- Phase 1 scripts and tests tracked; raw data and firmware remain gitignored.
+- Offline `diagd` protocol framing/request tests, Phase 1c/1d/1f probe safety
   tests, and Phase 1e traceroute safety/token-rotation tests added; full suite
-  passes (**51 tests**).
+  passes (**95 tests** as of 2026-12-20).
 - Phase 1 notes contain no secrets/IMEI/serial/MAC/token values; a test scans
   tracked files against local `secrets/device-secrets.md` identifiers. (A
   pre-existing Phase 0 script/plan leak was also removed in this branch; old

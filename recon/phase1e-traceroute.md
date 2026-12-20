@@ -104,8 +104,28 @@ canary used the stale token. The probe script has since been fixed to extract
 `__RequestVerificationToken` / `...one` / `...two` response headers into the
 next in-memory token (never recorded in result JSON) with unit tests. Because
 the approval was capped at one injection canary, no second canary was sent;
-live allowlist parity on `.264` therefore remains **unproven** (offline `.00`
+live allowlist parity on `.264` therefore remained **unproven** (offline `.00`
 shows the strict allowlist above).
+
+### Refreshed-token canary retry (2026-12-20)
+
+With fresh owner approval, `scripts/phase1/probe_traceroute.py` was run once
+with the token-rotation fix in place:
+
+- Benign `127.0.0.1`: HTTP 200 XML 65 bytes, accepted; result poll finished
+  with `result=0`, `resultdetail=traceroute: can't find interface`.
+- Canary `127.0.0.1;id`: sent after the benign request with the rotated CSRF
+  token; HTTP 200 XML **101 bytes**, API error **`100005`**
+  (`ERROR_FORMAT_ERROR` in `huawei-lte-api` enums). The result detail stayed
+  `traceroute: can't find interface` (no new trace run), and HTTP reachability
+  after was true.
+- Interpretation: this time the canary was not rejected at the CSRF layer; it
+  was rejected by the endpoint/format validation path with no evidence of
+  shell injection. Live behavior is consistent with the offline `.00` strict
+  allowlist. Treat the traceroute injection lead as closed/low-value.
+- Raw outputs updated (gitignored):
+  `recon/private/phase1e/traceroute.json` and
+  `recon/private/phase1e/raw/`.
 
 ### Reachability
 

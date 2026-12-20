@@ -24,7 +24,7 @@ and the design spec:
 - Repo: `/home/wunderwungiel/Projects/huawei`
 - Python: use `.venv/bin/python`
 - Test command: `.venv/bin/python -m unittest discover -s tests -v`
-  (currently **89 tests pass**; includes a tracked-file device-identifier scan)
+  (currently **95 tests pass**; includes a tracked-file device-identifier scan)
 - Device: `http://192.168.8.1`, FW `21.333.01.00.264`,
   WebUI `17.100.09.00.03`, reachable.
 - Local secrets/config (gitignored, do not echo into transcripts or commit):
@@ -59,7 +59,7 @@ and the design spec:
   done in Phase 2. Phase 3 needs a staged stock rollback image/runbook plus
   fresh explicit owner approval.
 
-### Phase 1 offline follow-up — `diagd` UDP protocol (RE + two approved probes)
+### Phase 1 offline follow-up — `diagd` UDP protocol (RE + three approved probes)
 
 - Reverse-engineered `diagd` from the unpacked `.00` binary:
   `recon/phase1-diagd-protocol.md`; offline frame/request helpers in
@@ -87,10 +87,20 @@ and the design spec:
   `recon/phase1d-diagd-test.md`; script/test
   `scripts/phase1/probe_diagd_test.py`, `tests/test_phase1_diagd_test.py`;
   raw gitignored under `recon/private/phase1d/`.
+- **Phase 1f connected-UDP reachability probe done (2026-12-20, approved):**
+  one connected-UDP HDLC `0x45` (`TEST`) frame to `192.168.8.1:1280` timed out
+  with no UDP response and no ICMP port-unreachable; HTTP reachable and TCP
+  `22`/`23`/`5555`/`8023` closed before/after. Script/test
+  `scripts/phase1/probe_diagd_reachability.py`,
+  `tests/test_phase1_diagd_reachability.py`; note
+  `recon/phase1f-diagd-reachability.md`; raw gitignored under
+  `recon/private/phase1f/`.
 - `.264` parity/reachability of `diagd` on UDP 1280 remains unconfirmed:
-  two valid HDLC frame types (unlock `0x40` and `TEST` `0x45`) both timed out.
+  valid HDLC frame types (unlock `0x40` and `TEST` `0x45`) both timed out,
+  and connected-UDP `0x45` saw neither a response nor ICMP port-unreachable.
   Possible causes: daemon absent/not running on Play `.264`, different port/
-  revision, LAN UDP filter, or lost reply. Any further packet needs separate
+  revision, or a LAN/device filter dropping UDP/ICMP. Exact `.264` image is
+  unavailable, so this lead is stalled; any further packet needs separate
   owner approval.
 
 ### Phase 1e — controlled traceroute test (offline analysis + live result)
@@ -111,9 +121,12 @@ and the design spec:
   validation. Canary was not retried (approval capped at one). Script
   `scripts/phase1/probe_traceroute.py` now rotates token response headers and
   is covered by `tests/test_phase1_traceroute_probe.py`; raw outputs under
-  gitignored `recon/private/phase1e/`. Follow-up read-only `SesTokInfo` GET
-  returned HTTP 200 (the script's immediate post-context check had transiently
-  recorded false).
+  gitignored `recon/private/phase1e/`.
+- **Phase 1e retry done (2026-12-20, approved):** benign `127.0.0.1` accepted
+  again (result detail `traceroute: can't find interface`); canary
+  `127.0.0.1;id` with rotated token returned HTTP 200 API error `100005`
+  (`ERROR_FORMAT_ERROR`), no new trace ran, HTTP reachable after. Traceroute
+  injection lead closed.
 
 ### Phase 0 — safety net / offline recon
 
@@ -156,8 +169,9 @@ and the design spec:
   - `device` binary diagnosis ping/traceroute construct shell commands from
     XML fields; both ping and traceroute enforce a strict server-side target
     allowlist (traceroute confirmed offline in Phase 1e). Live benign
-    `127.0.0.1` traceroute was accepted; the single injection canary got CSRF
-    error `125003` and was not retried.
+    `127.0.0.1` traceroute was accepted; the first injection canary got CSRF
+    error `125003`, and the 2026-12-20 refreshed-token retry returned `100005`
+    (`ERROR_FORMAT_ERROR`) with no new trace run — lead closed.
 - Details: `recon/phase1-summary.md`, `recon/phase1-static-audit.md`,
   `recon/phase1-live-probes.md`, `recon/phase1-research.md`,
   `scripts/phase1/`.
@@ -180,10 +194,11 @@ and the design spec:
      `tests/test_phase1_cgi_switchmode.py`
    - Note: `recon/phase1b-cgi-switchmode.md`
 
-Raw Phase 1/1b/1c/1d/1e outputs are gitignored under `recon/private/phase1/`,
-`recon/private/phase1b/`, `recon/private/phase1c/`, `recon/private/phase1d/`,
-and `recon/private/phase1e/`. The device is reachable and checked debug TCP
-ports remain closed.
+Raw Phase 1/1b/1c/1d/1e/1f outputs are gitignored under
+`recon/private/phase1/`, `recon/private/phase1b/`, `recon/private/phase1c/`,
+`recon/private/phase1d/`, `recon/private/phase1e/`, and
+`recon/private/phase1f/`. The device is reachable and checked debug TCP ports
+remain closed.
 
 ## Next steps
 
@@ -193,23 +208,14 @@ multicast runbook, then obtain **fresh explicit owner approval** before any
 live upload, reboot, or flash. No live action is authorized or pending
 without that approval.
 
-Optional Phase 1 follow-ups (all need **fresh owner approval** before any live
-packet/mutating request; listed in likely-value order):
+Phase 1 follow-ups are complete/stalled:
 
-1. **One properly-authenticated traceroute canary** with the fixed
-   token-rotation script: Phase 1e offline analysis found the `.00` handler
-   enforces the strict target allowlist (length <=63, `a-zA-Z0-9./-:`, maxhops
-   1..100, timeout 2..10) before `%s -n '%s' -m %d -w %d`. Live benign
-   `127.0.0.1` POST was accepted (HTTP 200 `<response>OK</response>`, result
-   detail `traceroute: can't find interface`); the single canary `127.0.0.1;id`
-   got `125003` (`ERROR_WRONG_SESSION_TOKEN`, stale token from unfixed raw-POST
-   helper, not validation) and was not retried. Script now rotates token
-   response headers; fresh approval would be needed for one
-   properly-authenticated canary, or treat the lead as low-value.
-2. **`diagd` port-1280 reachability check** (connected-UDP/ICMP) — sends one
-   packet and needs fresh approval; Phase 1c/1d both got no UDP response.
-3. **Obtain the exact `.264` image/binaries** for offline comparison (no live
-   packet needed).
+- Traceroute canary retry returned `100005` (`ERROR_FORMAT_ERROR`) with no new
+  trace run — lead closed.
+- `diagd` connected-UDP reachability check timed out with no ICMP
+  port-unreachable — lead stalled; exact `.264` image unavailable.
+- Exact `.264` image/binaries remain unobtainable, so no offline `.264`
+  comparison is possible.
 
 **Hard reminder:** Never use `diagd` type `0x47` byte 1 == 1 without explicit
 override — it writes NV item `0x0f`. Never read/compute/commit real datalock
@@ -224,7 +230,8 @@ code/IMEI unless explicitly approved and kept in gitignored paths.
 - Do **not** re-run `scripts/phase1/probe_token_post.py`,
   `scripts/phase1/probe_cgi_switchmode.py`,
   `scripts/phase1/probe_diagd_unlock.py`,
-  `scripts/phase1/probe_diagd_test.py`, or
+  `scripts/phase1/probe_diagd_test.py`,
+  `scripts/phase1/probe_diagd_reachability.py`, or
   `scripts/phase1/probe_traceroute.py` unless approved — they mutate/send
   live traffic. `scripts/phase0/device_snapshot.py` also triggers a config
   backup action.
