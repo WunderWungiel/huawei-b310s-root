@@ -1,17 +1,17 @@
-# Phase 1 — `diagd` UDP unlock protocol (offline reverse engineering)
+# `diagd` UDP unlock protocol — reverse-engineering notes
 
-Date: 2026-12-17. Static/offline analysis only: **no packets or HTTP requests
-were sent to the device for this report**. Analyzed binary is the generic EU
-B310s-22 `21.333.01.00.00` `app/bin/diagd` (14,340 bytes, ELF 32-bit ARM,
-stripped; SHA-256 recorded by `scripts/phase1/static_audit.py`). The live unit
-runs `21.333.01.00.264`; differences are possible and reachability on `.264`
-has not been tested.
+Static/offline analysis only: no packets or HTTP requests were sent to the
+device for this report. Analyzed binary is the generic EU B310s-22
+`21.333.01.00.00` `app/bin/diagd` (14,340 bytes, ELF 32-bit ARM, stripped;
+SHA-256 recorded by `scripts/phase1/static_audit.py`). The live unit ran
+`21.333.01.00.264`; differences were possible and reachability on `.264`
+was not known at analysis time.
 
 Reproducer for the frame math and request layout:
 `scripts/phase1/diagd_protocol.py`; tests:
 `tests/test_phase1_diagd_protocol.py` (the FCS table test compares against the
 unpacked binary when present). Ghidra decompilation used for the control-flow
-analysis was ad-hoc, like the manual findings in `recon/phase1-static-audit.md`.
+analysis was ad-hoc, like the manual findings in `docs/research.md`.
 
 ## Executive summary
 
@@ -183,7 +183,7 @@ success from `0x1488` before calling `0x1440`.
 
 ## Static caveats
 
-- **Live `.264` binary unavailable.** All findings are from generic
+- **Live `.264` binary was unavailable.** All findings are from generic
   `.00`. The live device may have a rebuilt/patched `diagd`; exact behavior
   must be confirmed by an approved live probe.
 - **Per-type dispatch state machine quirk:** table entries start with stage
@@ -192,7 +192,7 @@ success from `0x1488` before calling `0x1440`.
   the same type hit empty stages: stage 1 returns without response, stage 2
   returns error and cycles state back to 0. The practical implication is to
   send a single unlock packet per attempt and not assume rapid retries reach
-  the handler; verify on `.264`.
+  the handler.
 - **Datalock password is not in the `diagd` binary.** It is passed through to
   `AT^DATALOCK` and checked by the modem/AT service. The kitchen's
   `patchblocked.sh` uses `huaweicalc -3 <IMEI>` only on rooted images; no
@@ -203,34 +203,28 @@ success from `0x1488` before calling `0x1440`.
   success a root `telnetd` on 8023) and therefore still needs separate
   approval before any live packet.
 
-## Proposed approval-gated live tests (not executed)
+## Live probe outcomes (owner-approved, all read-back verified)
 
-Update 2026-12-17: the first minimal test below was subsequently approved and
-executed once; it timed out with no UDP response (HTTP reachable, TCP
-22/23/5555/8023 closed before/after). See `recon/phase1c-diagd-probe.md`.
-A separately approved follow-up sent one type `0x45` (`TEST`) HDLC frame and
-also got no UDP response; see `recon/phase1d-diagd-test.md`. No further live
-packet was sent after those probes.
+All three live probes got **no response**; HTTP stayed reachable and TCP
+`22`/`23`/`5555`/`8023` stayed closed before and after each:
 
-1. **Protocol confirmation only (minimal mutation):** one UDP datagram to
-   `192.168.8.1:1280` containing one valid HDLC frame of type `0x40`, with an
-   eight-character intentionally invalid/placeholder password (no real
-   datalock code). Expect an HDLC-framed 32-byte response with type `0x40`
-   and status `Fail` (or `Wait` if the RAM counter was already saturated).
-   State change: one `AT^DATALOCK=<wrong>` AT attempt and one RAM counter
-   increment; no `NV_Write`, no expected telnetd. Rollback: none persistent;
-   reboot clears RAM counter if desired. If an unexpected `OK` occurs (e.g.,
-   datalock effectively disabled), check TCP `8023` and close/reboot using the
-   approved rollback plan.
-2. **Only after step 1 succeeds and the owner approves the valid code:**
-   one type `0x40` frame with the real 8-character datalock code (derived
-   locally from the device's IMEI or supplied by owner; never committed).
-   Expect `OK`, TCP `8023` listening on the LAN IP, and root `sh`; rollback by
-   terminating `telnetd`/rebooting from the shell. This path does not call
-   `NV_Write`.
-3. **Do not send type `0x47` with byte 1 == `1`** unless the owner explicitly
-   approves the persistent NV item `0x0f` write. Do not send repeated probe
-   packets because of the dispatch state-machine quirk above.
+| Probe | Sent | Result | Raw output |
+| --- | --- | --- | --- |
+| Unlock, type `0x40` (2026-12-17) | one 25-byte HDLC frame, invalid placeholder password `ZZZZZZZZ`, no retry | no UDP response within 3 s | `recon/private/phase1c/` |
+| TEST, type `0x45` (2026-12-17) | one 5-byte HDLC frame (payload byte `0x45`), no retry | no UDP response within 3 s | `recon/private/phase1d/` |
+| Connected-UDP TEST (2026-12-20) | one connected-UDP type `0x45` frame (`connect()` + single `send()`) | timeout; no UDP response and no ICMP port-unreachable | `recon/private/phase1f/` |
+
+Probe scripts and safety tests: `scripts/phase1/probe_diagd_unlock.py` /
+`tests/test_phase1_diagd_probe.py`, `scripts/phase1/probe_diagd_test.py` /
+`tests/test_phase1_diagd_test.py`, `scripts/phase1/probe_diagd_reachability.py` /
+`tests/test_phase1_diagd_reachability.py`.
+
+Interpretation: `.264` parity/reachability of `diagd` on UDP 1280 was never
+confirmed. Possible causes: daemon absent/not running on the Play `.264`,
+different port/revision, or a LAN/device filter dropping UDP/ICMP. The exact
+`.264` image was unobtainable, so this lead was left stalled; the root goal
+was achieved via the custom-firmware route instead (see
+`docs/firmware-build.md` and `docs/flash-and-rollback.md`).
 
 ## Verification
 
@@ -239,5 +233,3 @@ packet was sent after those probes.
   roundtrip, bad-FCS rejection, request layout, response parse, plus a
   conditional assertion that the extracted CRC table at `.data 0x40e4`
   matches the Python table).
-- Full suite: `.venv/bin/python -m unittest discover -s tests -v` — 30 tests
-  passed after adding this.

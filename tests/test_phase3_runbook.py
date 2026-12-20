@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNBOOK = ROOT / "recon" / "phase3-runbook.md"
+RUNBOOK = ROOT / "docs" / "flash-and-rollback.md"
 
 
 class Phase3RunbookTests(unittest.TestCase):
