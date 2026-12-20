@@ -59,7 +59,7 @@ def parse_webui_version(xml_text: str) -> str:
 def webui_sign_version(version: str) -> str:
     if not WEBUI_VERSION_RE.fullmatch(version):
         raise ValueError(f"invalid WebUI version: {version!r}")
-    return f"WEBUI_{version}_MRE5"
+    return f"WEBUI_{version}_CPE"
 
 
 def signing_args(

@@ -27,10 +27,11 @@ firmware bytes are committed.
     - `sign -r <stock signed BIN> <unsigned BIN>` removed the 3222-byte
       signature and produced a valid unsigned image (70,727,092 bytes).
     - `sign -s <unsigned BIN> <signed BIN> <redacted private key> public.key
-      -sv 1.3 -i WEBUI:WEBUI_17.100.09.00.03_MRE5` succeeded offline and
+      -sv 1.3 -i WEBUI:WEBUI_17.100.09.00.03_CPE` succeeded offline and
       produced a signed image (70,731,220 bytes) whose signature key hash is
       `778A8D17…D63DD697` and whose `balong_flash -m` header reports
-      `FW_WEBUI`.
+      `FW_WEBUI`. (The earlier `_MRE5` suffix test was corrected after live
+      attempt 1; the stock B310s-22 wrapper uses `_CPE`.)
 - Second acquisition archive `firmware/acquire/_D1_E1_EE_F0_EA_E0__EF_F0_EE_F8_E8_E2_EA_E8.zip`
   (shell build helper bundle) SHA-256:
   `6129cac54c8cf4edd7f6f8e0499a2278b9341d1c0dd964c7f57bbda45133af44`.

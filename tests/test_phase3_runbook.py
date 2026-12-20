@@ -32,7 +32,7 @@ class Phase3RunbookTests(unittest.TestCase):
     def test_artifacts_paths_hashes_and_versions(self):
         self._assert_contains(
             "firmware/build/phase2/B310s-22_UPDATE_21.333.01.00.264_MOD.BIN",
-            "132d7768e1891499a5639d16c1c45e22a191f0e8fd58fa344f9baad731f358cb",
+            "2281f0cc9ebb9a799ed46b8fee1e978fee7b680786163720b1e29c3817940773",
             "75,614,500 bytes",
             "21.333.01.00.264",
             "firmware/build/phase2/manifest.json",
@@ -41,14 +41,14 @@ class Phase3RunbookTests(unittest.TestCase):
             "21.333.01.00.00",
             "firmware/rollback/phase3/"
             "B310s-22_UPDATE_21.333.01.00.264_ROLLBACK.BIN",
-            "00b63ee03fb59fc99d4c9615f28abc117e79c91e47f0dde93a1de17256c327f5",
+            "90e9053022e186d6d26396de9087e8e5aac54ae7f3c0380544ac73ad603e949a",
             "70,731,220 bytes",
             "firmware/rollback/phase3/manifest.json",
             ".venv/bin/python scripts/phase3/stage_rollback.py --verify",
             "downgrade",
             "FW_WEBUI",
             "778a8d175e602b7b779d9e05c330b5279b0661bf2eed99a20445b366d63dd697",
-            "WEBUI_17.100.09.00.03_MRE5",
+            "WEBUI_17.100.09.00.03_CPE",
         )
 
     def test_webui_local_update_api_facts(self):

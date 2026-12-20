@@ -34,7 +34,7 @@ def _valid_manifest():
         "version": "21.333.01.00.264",
         "version_header": ":BV7R11C:21.333.01.00.264",
         "webui_version": "17.100.09.00.03",
-        "webui_sign_version": "WEBUI_17.100.09.00.03_MRE5",
+        "webui_sign_version": "WEBUI_17.100.09.00.03_CPE",
         "key_hash": fi.EXPECTED_KEY_HASH,
         "dload_id": "d",
         "dload_name": "FW_WEBUI",
@@ -60,12 +60,12 @@ class SigningArgumentTests(unittest.TestCase):
     def test_webui_sign_version_format(self):
         self.assertEqual(
             bf.webui_sign_version("17.100.09.00.03"),
-            "WEBUI_17.100.09.00.03_MRE5",
+            "WEBUI_17.100.09.00.03_CPE",
         )
         with self.assertRaises(ValueError):
             bf.webui_sign_version("not-a-version")
 
-    def test_sign_args_use_v13_and_webui_mre5_info(self):
+    def test_sign_args_use_v13_and_webui_cpe_info(self):
         args = bf.signing_args(
             Path("unsigned.BIN"),
             Path("signed.BIN"),
@@ -84,7 +84,7 @@ class SigningArgumentTests(unittest.TestCase):
                 "-sv",
                 "1.3",
                 "-i",
-                "WEBUI:WEBUI_17.100.09.00.03_MRE5",
+                "WEBUI:WEBUI_17.100.09.00.03_CPE",
             ],
         )
 

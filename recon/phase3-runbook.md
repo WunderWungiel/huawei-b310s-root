@@ -2,10 +2,16 @@
 
 ## 1. Status and approval gate
 
-Phase 3 **offline prep only**. This document authorizes no live upload,
-reboot, or flash. Every live attempt requires **fresh explicit owner approval**
-per attempt/session after the exact request, artifact hash, rollback path,
-post-flash checks, and stop conditions are presented.
+Phase 3 **offline prep only** for the original staging work. A later
+owner-approved live WebUI local-update attempt 1 (2026-12-20) failed cleanly
+(`OnlineUpdateStatus=70`, wrong `_MRE5` sign suffix; device stayed stock
+`.264`), and attempt 2 with the corrected `_CPE` image succeeded
+(`OnlineUpdateStatus=90`; root/TCP 23 active). See
+`recon/phase3-live-attempt-1.md` and `recon/phase3-live-attempt-2.md`. This
+document authorizes no live upload, reboot, or flash. Every live attempt
+requires **fresh explicit owner approval** per attempt/session after the exact
+request, artifact hash, rollback path, post-flash checks, and stop conditions
+are presented.
 
 **STOP and ask the owner** if any condition is not satisfied, if a response is
 unexpected, or before any retry. Do not infer approval from an earlier phase
@@ -19,16 +25,16 @@ tracked notes record only paths, sizes, and SHA-256 values.
 
 | Role | Path | Version | Size | SHA-256 |
 | --- | --- | --- | --- | --- |
-| Custom flash image | `firmware/build/phase2/B310s-22_UPDATE_21.333.01.00.264_MOD.BIN` | `21.333.01.00.264` (`:BV7R11C:21.333.01.00.264`) | 75,614,500 bytes | `132d7768e1891499a5639d16c1c45e22a191f0e8fd58fa344f9baad731f358cb` |
+| Custom flash image | `firmware/build/phase2/B310s-22_UPDATE_21.333.01.00.264_MOD.BIN` | `21.333.01.00.264` (`:BV7R11C:21.333.01.00.264`) | 75,614,500 bytes | `2281f0cc9ebb9a799ed46b8fee1e978fee7b680786163720b1e29c3817940773` |
 | Phase 2 manifest | `firmware/build/phase2/manifest.json` | `21.333.01.00.264` | — | (references custom image) |
 | Preserved stock source (`.00`) | `firmware/rollback/phase3/B310s-22_UPDATE_21.333.01.00.00.BIN` | `21.333.01.00.00` (`:BV7R11C:21.333.01.00.00`) | 70,731,220 bytes | `e4a2b4710f577e7cb7e5dc8a945147fe93a480936ca44a1b6239f1616e0fa299` |
-| **Preferred rollback** (`.264`-versioned stock) | `firmware/rollback/phase3/B310s-22_UPDATE_21.333.01.00.264_ROLLBACK.BIN` | `21.333.01.00.264` (`:BV7R11C:21.333.01.00.264`) | 70,731,220 bytes | `00b63ee03fb59fc99d4c9615f28abc117e79c91e47f0dde93a1de17256c327f5` |
+| **Preferred rollback** (`.264`-versioned stock) | `firmware/rollback/phase3/B310s-22_UPDATE_21.333.01.00.264_ROLLBACK.BIN` | `21.333.01.00.264` (`:BV7R11C:21.333.01.00.264`) | 70,731,220 bytes | `90e9053022e186d6d26396de9087e8e5aac54ae7f3c0380544ac73ad603e949a` |
 | Phase 3 manifest | `firmware/rollback/phase3/manifest.json` | — | — | records both rollback files and logs |
 
 - Key hash: `778a8d175e602b7b779d9e05c330b5279b0661bf2eed99a20445b366d63dd697`
   (matches `balong_flash -m` key hash `778A8D17…`).
 - Dload/file code: `FW_WEBUI`; WebUI sign info remains
-  `WEBUI_17.100.09.00.03_MRE5`.
+  `WEBUI_17.100.09.00.03_CPE`.
 - Rollback manifests/logs: `firmware/rollback/phase3/manifest.json` and the
   `balong_flash -m` logs `B310s-22_UPDATE_21.333.01.00.00.balongflash.txt`
   and `B310s-22_UPDATE_21.333.01.00.264_ROLLBACK.balongflash.txt` (same
@@ -135,7 +141,7 @@ rollback BIN**:
 
 - Upload `firmware/rollback/phase3/B310s-22_UPDATE_21.333.01.00.264_ROLLBACK.BIN`
   (SHA-256
-  `00b63ee03fb59fc99d4c9615f28abc117e79c91e47f0dde93a1de17256c327f5`,
+  `90e9053022e186d6d26396de9087e8e5aac54ae7f3c0380544ac73ad603e949a`,
   version `21.333.01.00.264`, stock payload re-signed with key hash
   `778a8d17…`) via `POST /api/filemanager/upload` using the exact fields in
   section 4, then poll `api/monitoring/check-notifications`
@@ -189,9 +195,9 @@ Request: POST /api/filemanager/upload (multipart csrf_token=csrf:<token>,
          uploadfile=the custom BIN) with authenticated session; poll
          GET /api/monitoring/check-notifications OnlineUpdateStatus.
 Custom BIN: firmware/build/phase2/B310s-22_UPDATE_21.333.01.00.264_MOD.BIN
-Custom SHA-256: 132d7768e1891499a5639d16c1c45e22a191f0e8fd58fa344f9baad731f358cb
+Custom SHA-256: 2281f0cc9ebb9a799ed46b8fee1e978fee7b680786163720b1e29c3817940773
 Rollback path: firmware/rollback/phase3/B310s-22_UPDATE_21.333.01.00.264_ROLLBACK.BIN
-Rollback SHA-256: 00b63ee03fb59fc99d4c9615f28abc117e79c91e47f0dde93a1de17256c327f5
+Rollback SHA-256: 90e9053022e186d6d26396de9087e8e5aac54ae7f3c0380544ac73ad603e949a
 Rollback route: WebUI local update (Ethernet multicast fallback only if approved)
 Post-flash checks: reachability/boot_time, LAN, Wi-Fi, SIM/LTE, root login
   (TCP 23, root shell, huawei-b310, kitchen tools), NVRAM/IMEI/serial/MAC baseline.

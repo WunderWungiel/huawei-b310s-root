@@ -21,7 +21,7 @@ STOCK_VERSION = ":BV7R11C:21.333.01.00.00"
 ROLLBACK_VERSION = ":BV7R11C:21.333.01.00.264"
 KEY_HASH = "778a8d175e602b7b779d9e05c330b5279b0661bf2eed99a20445b366d63dd697"
 STOCK_SHA256 = "e4a2b4710f577e7cb7e5dc8a945147fe93a480936ca44a1b6239f1616e0fa299"
-CUSTOM_SHA256 = "132d7768e1891499a5639d16c1c45e22a191f0e8fd58fa344f9baad731f358cb"
+CUSTOM_SHA256 = "2281f0cc9ebb9a799ed46b8fee1e978fee7b680786163720b1e29c3817940773"
 
 
 def _pack_partition(code, pimage, *, version=STOCK_VERSION, blocksize=4096):
@@ -331,7 +331,7 @@ class RealStagingTests(unittest.TestCase):
         sc.validate_stage_manifest(manifest)
         self.assertEqual(
             manifest["custom_flash"]["sha256"],
-            "132d7768e1891499a5639d16c1c45e22a191f0e8fd58fa344f9baad731f358cb",
+            "2281f0cc9ebb9a799ed46b8fee1e978fee7b680786163720b1e29c3817940773",
         )
         self.assertEqual(
             manifest["rollback_264"]["sha256"],

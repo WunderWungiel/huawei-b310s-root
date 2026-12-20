@@ -35,8 +35,31 @@ and the design spec:
 
 ## Current state (completed)
 
-### Phase 3 — gated live flash prep (offline complete, live gate closed)
+### Phase 3 — live flash succeeded (attempt 2), root active
 
+- **Live attempt 1 (2026-12-20, owner-approved):** failed cleanly
+  (`OnlineUpdateStatus=70`, device stayed stock `.264`). Root cause found
+  offline: image was signed with wrong WebUI version suffix `_MRE5` instead of
+  the B310s-22 `_CPE`. See `recon/phase3-live-attempt-1.md`.
+- **Live attempt 2 (2026-12-20, owner-approved):** rebuilt/re-signed custom
+  and rollback images with `_CPE`; one authenticated WebUI local-update
+  `POST /api/filemanager/upload` returned HTTP 200 `<response>OK</response>`;
+  status `60` -> reboot/offline -> returned at t+196.9 s with
+  `OnlineUpdateStatus=90` (successful). Device now reports `SoftwareVersion`
+  `21.333.01.00.00` (generic `.00` payload; partition headers remain spoofed
+  `:BV7R11C:21.333.01.00.264`), WebUI `17.100.09.00.03`.
+- **Post-flash verified:** TCP 23 open, telnet login prompt `huawei-b310`,
+  kitchen default root password works, `id` = `uid=0(root)`,
+  `/proc/sys/kernel/hostname` = `huawei-b310`, `/system/etc/sysctl.conf`
+  sets it; `/system/bin/entware`, `busybox`, `curl`, `dnsmasq`, `openvpn`,
+  `stubby`, `/system/xbin/atc` present; `entware` reports "not installed"
+  (bootstrap present; needs internet for `entware install`; router currently
+  has no default route and LTE is `NO SERVICE`). Identity fields
+  match baseline; SIM/LTE `NO SERVICE` unchanged; LAN/Wi-Fi work (host on
+  Wi-Fi) with `WifiCountry` changed `PL` -> `ALL` (generic base default;
+  recorded, not changed back). No NVRAM write or rollback performed. See
+  `recon/phase3-live-attempt-2.md`; raw gitignored under
+  `recon/private/phase3/`.
 - Offline rollback staging and the flash/rollback runbook are complete:
   `scripts/phase3/stage_rollback.py` (tests
   `tests/test_phase3_stage_rollback.py`), `recon/phase3-runbook.md` (tests
@@ -45,16 +68,16 @@ and the design spec:
   preserved stock `.00` copy `B310s-22_UPDATE_21.333.01.00.00.BIN` (70,731,220
   bytes, SHA-256 `e4a2b471…a299`); preferred `.264`-versioned stock rollback
   `B310s-22_UPDATE_21.333.01.00.264_ROLLBACK.BIN` (70,731,220 bytes, SHA-256
-  `00b63ee0…c327f5`, key hash `778a8d17…`); `manifest.json` and both
+  `90e90530…03e949a`, key hash `778a8d17…`); `manifest.json` and both
   `balong_flash -m` logs (`FW_WEBUI`, 11 partitions, versions `.00`/`.264`).
   Derivation changes only header version/signature; all 11 rollback partition
   payloads are byte-identical to stock after signature stripping.
 - Offline verification command:
   `.venv/bin/python scripts/phase3/stage_rollback.py --verify` -> PASS.
-- **Live-flash gate remains closed:** no live upload, reboot, flash, restore,
-  or NVRAM write was performed. The exact next action is to **ask the owner**
-  for fresh explicit owner approval per attempt/session using the runbook's
-  approval request template.
+- **Live-flash gate remains closed for any further flash/rollback:** attempt 2
+  succeeded with fresh in-session owner approval. Any future flash, rollback,
+  or restore needs fresh approval using the runbook's approval request
+  template.
 
 ### Phase 2 — custom image build (offline complete)
 
@@ -65,20 +88,21 @@ and the design spec:
 - Output (gitignored):
   `firmware/build/phase2/B310s-22_UPDATE_21.333.01.00.264_MOD.BIN`, size
   75,614,500 bytes, SHA-256
-  `132d7768e1891499a5639d16c1c45e22a191f0e8fd58fa344f9baad731f358cb`;
-  manifest and `balong_flash -m` log live alongside it.
+  `2281f0cc9ebb9a799ed46b8fee1e978fee7b680786163720b1e29c3817940773`;
+  manifest and `balong_flash -m` log live alongside it. Re-signed with
+  corrected `_CPE` WebUI version after attempt 1.
 - Pipeline: kitchen `v7r11` + tracked B310 overlay -> `System`/`APP`/`WEBUI`
   cpios; `sign -r` stock `.00` BIN; replace only those three partitions; set
   all header version strings to `:BV7R11C:21.333.01.00.264`; re-sign with
-  `make_pkg_secure_v1_3` (`-sv 1.3 -i WEBUI:WEBUI_17.100.09.00.03_MRE5`);
+  `make_pkg_secure_v1_3` (`-sv 1.3 -i WEBUI:WEBUI_17.100.09.00.03_CPE`);
   validate 11-partition set, CRCs, key hash `778A8D17…`, target sizes, and
   byte-identical non-target partitions after stripping signatures.
 - `balong_flash -m` reports `FW_WEBUI`, signature 3222 bytes, key hash
   `778A8D17…`, version `21.333.01.00.264`, 11 partitions; built APP cpio
   contains the restored stock B310 `led` and no `led_hijack`.
-- **Live-flash gate remains closed:** no live upload, reboot, or flash was
-  done in Phase 2. Phase 3 needs a staged stock rollback image/runbook plus
-  fresh explicit owner approval.
+- **Live-flash gate:** no live upload, reboot, or flash was done in Phase 2
+  itself; Phase 3 attempts 1 (failed cleanly) and 2 (succeeded) are recorded
+  above. Phase 2 output was re-signed with `_CPE` before successful attempt 2.
 
 ### Phase 1 offline follow-up — `diagd` UDP protocol (RE + three approved probes)
 
@@ -223,14 +247,17 @@ remain closed.
 
 ## Next steps
 
-**Next action: ask the owner (Phase 3 live flash gate)** — Phase 3 offline
-prep is complete (staged rollback artifacts, `recon/phase3-runbook.md`,
-`recon/phase3-staging.md`). Present the runbook's exact upload request
-summary, custom BIN SHA-256, rollback path, post-flash checks, and stop
-conditions, then **STOP** and obtain **fresh explicit owner approval in that
-session** before any live upload, reboot, or flash. No live action is
-authorized or pending without that approval. If both soft routes fail, stop
-and ask the owner; no hardware route without fresh approval.
+**Next action: Phase 4 — harden, extend, document** — Phase 3 live attempt 2
+succeeded; the device runs the custom rooted image with telnet root on TCP 23
+(hostname `huawei-b310`, kitchen tools present; `SoftwareVersion` reports
+`21.333.01.00.00` from the generic `.00` payload). Suggested next steps:
+change the public kitchen default telnet password, install Entware/opkg
+(`entware install` needs internet; router has no default route and LTE is
+still `NO SERVICE`), verify/decide whether to restore `WifiCountry` from
+`ALL` to `PL`, and document Phase 4.
+Any future live flash/rollback/restore still needs fresh explicit owner
+approval; no hardware route without fresh approval. See
+`recon/phase3-live-attempt-2.md`.
 
 Phase 1 follow-ups are complete/stalled:
 
@@ -249,8 +276,9 @@ code/IMEI unless explicitly approved and kept in gitignored paths.
 
 - Do **not** send any state-changing HTTP request, upload, reboot, restore,
   NVRAM write, or firmware flash without explicit owner approval in that
-  session. Read `recon/phase1-summary.md` and list the exact request + rollback
-  before asking.
+  session. Phase 3 live attempt 2 succeeded; any further flash, rollback, or
+  restore needs fresh approval. Read `recon/phase1-summary.md` and list the
+  exact request + rollback before asking.
 - Do **not** re-run `scripts/phase1/probe_token_post.py`,
   `scripts/phase1/probe_cgi_switchmode.py`,
   `scripts/phase1/probe_diagd_unlock.py`,

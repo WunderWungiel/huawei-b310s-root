@@ -1,9 +1,13 @@
 # Phase 3 staging summary — gated live flash prep (offline)
 
-Date: 2026-12-20. Phase 3 offline prep is complete **offline only**: no live
-device requests, uploads, reboots, flashes, restores, or NVRAM writes were
-performed. No NVRAM, IMEI, or RF calibration data was touched. The live-flash
-gate remains **closed** pending fresh explicit owner approval.
+Date: 2026-12-20. The original Phase 3 offline staging work was **offline
+only**; no live device requests, uploads, reboots, flashes, restores, or NVRAM
+writes were performed during staging. Later owner-approved live WebUI attempts
+followed: attempt 1 failed cleanly with the wrong `_MRE5` sign suffix, and
+attempt 2 succeeded with the corrected `_CPE` image (see
+`recon/phase3-live-attempt-2.md`). No NVRAM, IMEI, or RF calibration data was
+touched. Any further live upload/flash/rollback still requires fresh explicit
+owner approval.
 
 ## Staged artifacts (gitignored)
 
@@ -15,8 +19,9 @@ hashes.
 - Custom flash image:
   `firmware/build/phase2/B310s-22_UPDATE_21.333.01.00.264_MOD.BIN`
   — 75,614,500 bytes, SHA-256
-  `132d7768e1891499a5639d16c1c45e22a191f0e8fd58fa344f9baad731f358cb`,
-  version `21.333.01.00.264` (`:BV7R11C:21.333.01.00.264`).
+  `2281f0cc9ebb9a799ed46b8fee1e978fee7b680786163720b1e29c3817940773`,
+  version `21.333.01.00.264` (`:BV7R11C:21.333.01.00.264`); signed with
+  corrected WebUI sign version `WEBUI_17.100.09.00.03_CPE`.
 - Phase 2 manifest: `firmware/build/phase2/manifest.json`.
 - Preserved stock `.00` copy:
   `firmware/rollback/phase3/B310s-22_UPDATE_21.333.01.00.00.BIN`
@@ -26,7 +31,7 @@ hashes.
 - Preferred `.264`-versioned stock rollback:
   `firmware/rollback/phase3/B310s-22_UPDATE_21.333.01.00.264_ROLLBACK.BIN`
   — 70,731,220 bytes, SHA-256
-  `00b63ee03fb59fc99d4c9615f28abc117e79c91e47f0dde93a1de17256c327f5`,
+  `90e9053022e186d6d26396de9087e8e5aac54ae7f3c0380544ac73ad603e949a`,
   version `21.333.01.00.264` (`:BV7R11C:21.333.01.00.264`).
 - Phase 3 manifest: `firmware/rollback/phase3/manifest.json` (schema 1,
   date `2026-12-20`, key hash
@@ -58,7 +63,7 @@ contains no network clients; no auto-uploading script was created.
    parsed/validated; `set_firmware_version` set all 11 partition header
    version fields to `:BV7R11C:21.333.01.00.264`; the modified unsigned image
    was validated, serialized, and signed with `make_pkg_secure_v1_3`
-   (`-sv 1.3 -i WEBUI:WEBUI_17.100.09.00.03_MRE5`). Temporary unsigned
+   (`-sv 1.3 -i WEBUI:WEBUI_17.100.09.00.03_CPE`). Temporary unsigned
    intermediates were removed.
 4. Parsed and validated the signed rollback image with the Phase 2 parser at
    `:BV7R11C:21.333.01.00.264`, key hash `778a8d17…`, signed. Verified all 11
@@ -97,13 +102,21 @@ contains no network clients; no auto-uploading script was created.
 - Full suite: `.venv/bin/python -m unittest discover -s tests -v` -> **121
   tests pass**, including the tracked-file identifier scan.
 
-## Open live-flash gate
+## Live result and remaining gate
 
-No live upload, reboot, flash, restore, or NVRAM write is authorized or
-pending. The exact next action is to **ask the owner** for fresh explicit
-approval in the session, presenting the exact request, custom BIN SHA-256,
-rollback path, post-flash checks, and stop conditions from
-`recon/phase3-runbook.md` (approval request template). If both soft routes
-fail, stop and ask the owner; no hardware route without fresh approval. Never
-restore `nvram.bak`, never call `api/nvramul.cgi`, and never use `diagd` type
-`0x47`.
+Offline staging is complete. A later owner-approved live WebUI local-update
+attempt 1 (2026-12-20) used the wrong `_MRE5` sign suffix and failed cleanly
+(`OnlineUpdateStatus=70`, device still stock `.264`). Attempt 2 with the
+corrected `_CPE` image succeeded (`OnlineUpdateStatus=90`): the device booted
+the custom image, TCP 23 telnet root works with hostname `huawei-b310`,
+kitchen tools are present, and identity/config baseline matches except the
+recorded `WifiCountry` `PL` -> `ALL` change. See
+`recon/phase3-live-attempt-2.md`; raw data stays gitignored under
+`recon/private/phase3/`.
+
+No further flash, rollback, restore, or NVRAM write is authorized or pending.
+Any chosen next live flash/rollback step requires fresh explicit owner
+approval, presenting the exact request, artifact hash, rollback path,
+post-flash checks, and stop conditions from `recon/phase3-runbook.md`
+(approval request template). Never restore `nvram.bak`, never call
+`api/nvramul.cgi`, and never use `diagd` type `0x47`.

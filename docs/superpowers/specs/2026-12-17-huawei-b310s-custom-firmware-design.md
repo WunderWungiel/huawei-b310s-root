@@ -19,9 +19,15 @@
   Phase 2 offline custom image build complete 2026-12-20 (see
   `recon/phase2-summary.md`); Phase 3 offline rollback staging and runbook
   complete 2026-12-20 (see `recon/phase3-staging.md`,
-  `recon/phase3-runbook.md`); no live upload, reboot, or flash was performed,
-  and the Phase 3 live-flash gate remains closed pending fresh explicit owner
-  approval
+  `recon/phase3-runbook.md`); owner-approved live WebUI local-update attempt 1
+  performed 2026-12-20 failed cleanly (`OnlineUpdateStatus=70`, wrong `_MRE5`
+  sign suffix; device stayed stock `.264`; see
+  `recon/phase3-live-attempt-1.md`); attempt 2 with the corrected `_CPE` image
+  succeeded 2026-12-20 (`OnlineUpdateStatus=90`; root telnet TCP 23, hostname
+  `huawei-b310`, kitchen tools present, identity baseline unchanged, LTE
+  `NO SERVICE` unchanged; `WifiCountry` changed `PL` -> `ALL`; see
+  `recon/phase3-live-attempt-2.md`); no rollback was performed, and fresh
+  explicit owner approval is required before any further live flash/rollback
 - **Owner:** wunderwungiel (personal device, personal use)
 
 ## Intent
@@ -136,7 +142,9 @@ Balong modding community, **[TODO]** to verify in Phase 0/1 before relying on it
   token, not validation); a 2026-12-20 retry with token rotation returned
   `100005` (`ERROR_FORMAT_ERROR`) with no new trace run, closing that lead
   (`recon/phase1e-traceroute.md`). Exact `.264` image remains unavailable, so
-  `diagd` is stalled; next is Phase 3 gated live flash.
+  `diagd` is stalled; Phase 3 live WebUI attempt 2 (2026-12-20) succeeded
+  with the corrected `_CPE`-signed image (root/TCP 23 active; see
+  `recon/phase3-live-attempt-2.md`).
 
 ## Approaches
 

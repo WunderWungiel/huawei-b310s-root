@@ -9,7 +9,10 @@ calibration data was touched.
 - Path: `firmware/build/phase2/B310s-22_UPDATE_21.333.01.00.264_MOD.BIN`
 - Size: 75,614,500 bytes
 - SHA-256:
-  `132d7768e1891499a5639d16c1c45e22a191f0e8fd58fa344f9baad731f358cb`
+  `2281f0cc9ebb9a799ed46b8fee1e978fee7b680786163720b1e29c3817940773`
+- Re-signed 2026-12-20 with corrected WebUI sign version
+  `WEBUI_17.100.09.00.03_CPE` after live attempt 1 with `_MRE5` was rejected
+  by the device (`OnlineUpdateStatus=70`).
 - Manifest: `firmware/build/phase2/manifest.json`
 - `balong_flash -m` log:
   `firmware/build/phase2/B310s-22_UPDATE_21.333.01.00.264_MOD.balongflash.txt`
@@ -52,7 +55,7 @@ stock B310 `led` (SHA-256
   `System` (`0x590000`), `APP` (`0x5a0000`), and `WEBUI` (`0x5b0000`); set
   every partition header version to `:BV7R11C:21.333.01.00.264` and recompute
   header/block CRCs; re-sign with `sign -s ... -sv 1.3 -i
-  WEBUI:WEBUI_17.100.09.00.03_MRE5`; validate offline; run `balong_flash -m`
+  WEBUI:WEBUI_17.100.09.00.03_CPE`; validate offline; run `balong_flash -m`
   and write the log/manifest.
 - Build/test coverage: 89 unit tests pass, including overlay, firmware image
   CRC/parse/serialize/rewrite/validation, build helper/signing/manifest, APP
@@ -87,11 +90,15 @@ base; only the header version string is spoofed to `.264` for downgrade/
 datalock sanity-check bypass. That stock BIN remains the staged rollback
 candidate for Phase 3.
 
-## What remains before Phase 3 (live flash gate)
+## Phase 3 live status
 
-- Stage the stock `.00` BIN and verify/record the rollback route (WebUI local
-  update first, Ethernet multicast fallback) and runbook.
-- Obtain **fresh explicit owner approval** before any live upload, reboot, or
-  flash. No live action is authorized by Phase 2 completion.
-- Phase 3 must still preserve NVRAM/IMEI/RF calibration and check boot,
-  LAN/Wi-Fi, SIM/LTE, and root behavior after any flash.
+- Live WebUI local-update attempt 1 (2026-12-20) used the wrong WebUI sign
+  suffix `_MRE5` and failed cleanly with `OnlineUpdateStatus=70`; the device
+  stayed on stock `.264`.
+- Live attempt 2 with the corrected `_CPE` image succeeded (`OnlineUpdateStatus=90`),
+  rebooting into the custom image with root telnet on TCP 23, hostname
+  `huawei-b310`, kitchen tools present, and identity baseline unchanged. See
+  `recon/phase3-live-attempt-2.md`.
+- Phase 3 preserved NVRAM/IMEI/RF calibration (identity fields match baseline;
+  no NVRAM writes) and verified boot, LAN/Wi-Fi, SIM/LTE, and root behavior
+  after the flash.
